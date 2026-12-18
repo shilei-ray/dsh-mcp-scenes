@@ -84,7 +84,7 @@
 | `test/scene-policy-smoke.mjs` | `SCENE_POLICY_SMOKE_OK 14 checks` | 自定义 `scenes.json` 的规整/回退、自定义场景名提示、别名切换与回执、旧快照/旧 eager schema 不越过新场景、未知服务器/工具默认拒绝、审批返回非 `allowed-once` 拒绝、eager 切换失败恢复、注册到一半失败时原子清理 |
 | `test/scene-pagination-smoke.mjs` | `SCENE_PAGINATION_SMOKE_OK 7 checks` | 多页声明与正文长度、页内不超 9,000、逐页拼接无损、续读不重载、`cursor: 0` 行为、非法/越界 cursor 报错、超长单行硬切、非 BMP 字符代理对不被切开、长工具名边界 |
 
-版本号改为 `0.1.0-scene.2` 后的最终复跑记录（未入库）：`D:\ai\mcp-scenes-lab\validation\p2-final-2026-12-18\`（每项独立日志 + `summary.json`；33 步 = 14 项语法检查 + 16 项上游基线 + 3 项场景回归，全部通过）。
+版本号改为 `0.1.0-scene.2` 后的最终复跑记录（未入库）：`D:\ai\mcp-scenes-lab\validation\p2-final-2026-12-18\`（每项独立日志 + `summary.json`；33 步 = 14 项语法检查 + 16 项上游基线 + 3 项场景回归，全部通过）。此后 `scene.2` 还在隔离 DSH rc.4 追加了真实 Playwright 复跑，与本文的 mock/夹具/基线验证分开记录于 [`scene.2-rc.4-real-rerun-2026-12-18.md`](scene.2-rc.4-real-rerun-2026-12-18.md)。
 
 ## 5. 本轮发现与修复
 
@@ -100,7 +100,8 @@
 
 ## 6. 明确未验证 / 未执行
 
-- **`scene.2` 未重新做隔离 DSH rc.4 真机复跑**，也未切正式 profile。改动前的 `scene.1` 已在独立 DSH `0.3.0-rc.4` + 真实 Playwright + 本地脚本模型环境验收：`scene.0` 的 browse/debug/advanced、审批弹窗/允许一次/逐次确认/拒绝、会话隔离、重启复位，以及 `scene.1` 分页修复后的 debug 两页 8,639 / 5,569（总 14,034）、advanced 三页 8,811 / 8,450 / 1,401（总 18,309）与越界 cursor 报错。记录见 `D:\ai\mcp-scenes-lab\real-trial\VALIDATION-2026-12-18.md` 与 `DELIVERY-2026-12-18.md`。
+- 本文的基线验证只覆盖隔离 mock 宿主、真实 MCP SDK 本地 stdio 夹具与恢复后的上游发布基线。改动前的 `scene.1` 已在独立 DSH `0.3.0-rc.4` + 真实 Playwright + 本地脚本模型环境验收：`scene.0` 的 browse/debug/advanced、审批弹窗/允许一次/逐次确认/拒绝、会话隔离、重启复位，以及 `scene.1` 分页修复后的 debug 两页 8,639 / 5,569（总 14,034）、advanced 三页 8,811 / 8,450 / 1,401（总 18,309）与越界 cursor 报错。记录见 `D:\ai\mcp-scenes-lab\real-trial\VALIDATION-2026-12-18.md` 与 `DELIVERY-2026-12-18.md`。
+- **`scene.2` 的 rc.4 真机复跑范围**见 [`scene.2-rc.4-real-rerun-2026-12-18.md`](scene.2-rc.4-real-rerun-2026-12-18.md)：在独立实验 DSH home 默认 browse、命令切换三档、真实 Playwright 可见数 14/18/25、browse/debug/advanced 分页全文还原（10,372 / 14,034 / 18,309 字符）、越界 cursor 报错，以及 `peek` 续读不重启 MCP 子进程而 fresh load 会替换 PID。该轮用本地脚本队列模型，不是真实 LLM；**未重做六个高风险工具逐个审批实弹、管理页 UI、升级/卸载回滚，也未切正式 profile**。
 - 真实 LLM 自主选择工具、所有高风险工具逐个实弹确认、管理页图形界面变更、升级/卸载回滚未验证；本 fork 未改管理页 UI。
 - 未发布 npm/GitHub，未 push 到任何远端；本仓库当前为本地 git 仓库。真实 `desktop` profile、已装插件、正式注册表与配置均未改动。
 - 上游 1.3.0 之后的更新不在本轮范围；基线固定为 `v1.3.0`（检查时为 npm 最新）。

@@ -2,7 +2,7 @@
 
 这是一个**本地实验 fork**，基线是 `dsh-skill-mcp-manager@1.3.0`。它把 MCP 工具按用途分成场景，由用户通过 `/mcp-scene` 为**当前对话**切换，默认只开放网页阅读与基础交互。
 
-> 状态：`0.1.0-scene.2` 的语法检查、三层隔离行为测试和恢复后的上游 1.3.0 发布基线（16/16）通过。`scene.1` 的源码曾在独立 DSH rc.4 实验环境中完成真机验收；`scene.2` 只修复了下述缺陷，验证范围是隔离 mock 宿主与上游基线，**未重新做真机复跑**。**只在独立实验 DSH home 中安装过 `scene.0`/`scene.1`，未发布、未切换正式环境。** 不要把它当成已在正式环境验证的生产安全边界。
+> 状态：`0.1.0-scene.2` 的语法检查、三层隔离行为测试和恢复后的上游 1.3.0 发布基线（16/16）通过。`scene.2` 还已装入独立 DSH `0.3.0-rc.4` 环境，用真实 Playwright + 本地脚本模型复跑：默认 browse、`/mcp-scene` 切换、三档可见工具 14/18/25、`mcp_load` 分页无损还原、越界 cursor 报错、`peek` 不重启 MCP 子进程（fresh load 会重启）均实测通过，详见 `docs/专题/scene.2-rc.4-real-rerun-2026-12-18.md`。**只在独立实验 DSH home 中安装过 `scene.0`/`scene.1`/`scene.2`，未发布、未切换正式环境。** 真实 LLM 自主选择和六个高风险工具逐个实弹未重做，不要把它当成已在正式环境验证的生产安全边界。
 
 ## 为什么做这个实验
 
@@ -101,7 +101,9 @@ node test/scene-pagination-smoke.mjs
 
 上游 1.3.0 的 16 项发布基线按 `AGENTS.md` 显式清单逐一运行，全部通过（16/16）。其中 `test/stdio-transport-smoke.mjs` 含真实子进程的 e2e 节实际执行并通过，不是沙箱跳过。详见 [`docs/专题/scene-1.3.0-baseline-validation.md`](docs/专题/scene-1.3.0-baseline-validation.md)。
 
-正式环境尚未验证/未切换。`scene.1` 的隔离真机记录见 `D:\ai\mcp-scenes-lab\real-trial\VALIDATION-2026-12-18.md`：rc.4 加载、审批 UI、真实 Playwright 的 navigate / 调试工具 / evaluate、重试拒绝、会话隔离与重启都做过；修复分页后的 `scene.1` 又在该隔离环境复验：debug 的 18 个工具完整文本 14,034 字符，两页 8,639 / 5,569 字符；advanced 的 25 个工具完整文本 18,309 字符，三页 8,811 / 8,450 / 1,401 字符；逐页拼接与声明总长一致，越界 cursor 返回错误。详细数据、文件哈希和仍未做的发布步骤见 `D:\ai\mcp-scenes-lab\real-trial\DELIVERY-2026-12-18.md`。**`scene.2` 改动后未重新在隔离 rc.4 真机复跑**；未验证真实 LLM 自主调用、其余高风险工具逐个实弹、管理页 UI、升级/卸载回滚，也未发布到 npm/GitHub。
+正式环境尚未验证/未切换。`scene.1` 的隔离真机记录见 `D:\ai\mcp-scenes-lab\real-trial\VALIDATION-2026-12-18.md`：rc.4 加载、审批 UI、真实 Playwright 的 navigate / 调试工具 / evaluate、重试拒绝、会话隔离与重启都做过；修复分页后的 `scene.1` 又在该隔离环境复验：debug 的 18 个工具完整文本 14,034 字符，两页 8,639 / 5,569 字符；advanced 的 25 个工具完整文本 18,309 字符，三页 8,811 / 8,450 / 1,401 字符；逐页拼接与声明总长一致，越界 cursor 返回错误。详细数据、文件哈希和仍未做的发布步骤见 `D:\ai\mcp-scenes-lab\real-trial\DELIVERY-2026-12-18.md`。
+
+`scene.2` 已在隔离 rc.4 环境追加真机复跑，证据在 `D:\ai\mcp-scenes-lab\real-trial\scene2-run\`（`pages\pagination-verification.json` 记录 109 项断言）：browse 14 个工具，完整文本 10,372 字符，两页返回 8,497 / 2,049 字符；debug 18 个工具，两页 8,639 / 5,569 字符（完整文本 14,034）；advanced 25 个工具，三页 8,811 / 8,450 / 1,401 字符（完整文本 18,309）；三档逐页拼回均等于页脚总长，debug/advanced 完整文本与 `scene.1` 证据逐字一致，`cursor:999999` 返回越界错误。进程级观测：`peek:true` 续读前后真实 Playwright MCP 子进程 PID 76556 与创建时间不变；一次 fresh `mcp_load` 后换成新 PID 77292，再用 `peek` 仍为 77292。详见 [`docs/专题/scene.2-rc.4-real-rerun-2026-12-18.md`](docs/专题/scene.2-rc.4-real-rerun-2026-12-18.md)。本轮模型是本地脚本队列模型，不是真实 LLM；高风险审批、管理页 UI、升级/卸载回滚未在本轮重做，也未发布到 npm/GitHub 或推送远端。
 
 ## 尚不激活
 

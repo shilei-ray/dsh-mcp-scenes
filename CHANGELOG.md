@@ -9,7 +9,7 @@
 - `ensureEager` 改为先登记本次 disposer 集合再逐个注册；任一工具注册失败时立即释放本次已登记的原生工具并清除映射，不再留下半套新场景工具。`switchScene` 可据此恢复旧场景。
 - `mcp_load` 分页硬切超长单行时若切点落在 UTF-16 代理对中间，回退 1 个码元，避免把非 BMP 字符拆成孤立代理项；9000 字符页长、游标偏移与页脚格式不变。
 - `/mcp-scene` 状态切换提示、无效参数错误与命令描述里的可选场景名改为从配置动态生成；默认配置下仍显示 `browse`/`debug`/`advanced`。
-- 说明：`scene.1` 做过的隔离 DSH rc.4 真机验收未在 `scene.2` 重跑；`scene.2` 的验证是隔离 mock 宿主、真实 MCP SDK 本地 stdio 夹具与上游基线。仍未发布、未切换正式 desktop profile。验证记录见 `docs/专题/scene-1.3.0-baseline-validation.md`。
+- 追加隔离 DSH `0.3.0-rc.4` + 真实 Playwright + 本地脚本模型的真机复跑：默认 browse；`/mcp-scene debug/advanced/browse` 切换成功；三档可见工具 14/18/25；browse 全文 10,372 字符分两页（返回 8,497 / 2,049），debug 18 工具全文 14,034 字符分两页（8,639 / 5,569），advanced 25 工具全文 18,309 字符分三页（8,811 / 8,450 / 1,401），逐页拼回与页脚总长一致且 debug/advanced 全文与 `scene.1` 证据逐字一致，越界 cursor 返回错误。进程级观测确认 `peek` 续读不重启真实 Playwright MCP 子进程，而 fresh `mcp_load` 会替换它。仍是隔离环境、脚本模型，未重做六个高风险工具审批实弹，未发布、未切换正式 desktop profile。详见 `docs/专题/scene.2-rc.4-real-rerun-2026-12-18.md`；上游基线验证见 `docs/专题/scene-1.3.0-baseline-validation.md`。
 
 ## 0.1.0-scene.1 — 2026-12-18
 

@@ -1,6 +1,6 @@
 # AGENTS — dsh-skill-mcp-manager 开发维护指南
 
-> **本地场景实验分支（2026-12-18）**：本副本已改名 `dsh-mcp-scenes@0.1.0-scene.2`，只做成 MCP 场景实验；下述发布到 GitHub/npm、切换真实 `desktop` profile 的流程**不适用于这次实验，且未执行**。新增的默认策略、会话状态、审批边界见 `README.scenes.md` 与 `docs/DESIGN.scenes.zh.md`；三层隔离行为测试是 `node test/scene-smoke.mjs`、`node test/scene-policy-smoke.mjs`、`node test/scene-pagination-smoke.mjs`（mock 宿主 + 本地 stdio 夹具）。上游 1.3.0 发布基线 16 项已恢复并实测 16/16 通过，记录见 `docs/专题/scene-1.3.0-baseline-validation.md`。`scene.1` 的隔离 rc.4 真机验收见 `D:\ai\mcp-scenes-lab\real-trial\VALIDATION-2026-12-18.md`，未切换正式环境；`scene.2` 的修复只经隔离测试与上游基线验证，未重做真机复跑。`mcp_load` 将场景过滤后的定义按 9,000 字符分页，页脚 `cursor` 续读不重载，硬切时保护 UTF-16 代理对。
+> **本地场景实验分支（2026-12-18）**：本副本已改名 `dsh-mcp-scenes@0.1.0-scene.2`，只做成 MCP 场景实验；下述发布到 GitHub/npm、切换真实 `desktop` profile 的流程**不适用于这次实验，且未执行**。新增的默认策略、会话状态、审批边界见 `README.scenes.md` 与 `docs/DESIGN.scenes.zh.md`；三层隔离行为测试是 `node test/scene-smoke.mjs`、`node test/scene-policy-smoke.mjs`、`node test/scene-pagination-smoke.mjs`（mock 宿主 + 本地 stdio 夹具）。上游 1.3.0 发布基线 16 项已恢复并实测 16/16 通过，记录见 `docs/专题/scene-1.3.0-baseline-validation.md`。`scene.1` 的隔离 rc.4 真机验收见 `D:\ai\mcp-scenes-lab\real-trial\VALIDATION-2026-12-18.md`；`scene.2` 已在隔离 rc.4 追加真实 Playwright 复跑（默认 browse、命令切换、三场景可见数 14/18/25、分页无损还原、越界 cursor 报错、`peek` 不重启 MCP 子进程），记录见 `docs/专题/scene.2-rc.4-real-rerun-2026-12-18.md`，未发布、未切换正式环境，也未重做高风险审批实弹。`mcp_load` 将场景过滤后的定义按 9,000 字符分页，页脚 `cursor` 续读不重载，硬切时保护 UTF-16 代理对。
 
 面向未来 AI / 人类开发者。改代码前先读这份文件 + `docs/DESIGN.zh.md`（程序架构）+ `docs/HANDOFF.md`（交接）+ `IDEAS.md`（未实现想法）。
 
