@@ -1,5 +1,7 @@
 # DSH Skill & MCP 管理插件 — 设计文档
 
+> **本地实验 fork 说明**：本文件是继承的上游 `dsh-skill-mcp-manager@1.3.0` 完整架构设计；本地 MCP 场景实验的新增策略、数据、测试与边界见 [`DESIGN.scenes.zh.md`](DESIGN.scenes.zh.md) 与 [`README.scenes.md`](../README.scenes.md)。上游正文中关于发布与真实 `desktop` profile 的流程不适用于本实验。
+
 > 版本：v1.0（讨论稿，全量整合）
 > 已定决策：
 > ① SKILL 启停走 frontmatter（`disable-model-invocation`）；② 本轮只出设计文档；③ 对齐 Hermes Agent 提案（NousResearch/hermes-agent #84225 / #71290 / #84195 / #84189，作者 alone-tree）；④ 注册表用 **JSON**（`registry.json` / `settings.json`），与系统配置**双写兜底**；⑤ 三档术语 **eager / on-demand / disabled**（不用 resident/off）；⑥ **AB 通道：eager 原生注册，on-demand 走 `mcp_call` 桥（前缀零失效）**；⑦ load=reload 合一，`mcp_load(peek)` 只查看描述；⑧ 启动不刷新，只有加载时刷新注册表；⑨ 只维护插件所在 profile；⑩ 每次启动 reconcile；⑪ add 成功即写系统配置兜底；⑫ 参数通道硬约束：结构化 JSON-RPC，禁止 shell 拼接；⑬ **模型工具面三件套：`mcp_register` / `mcp_load(peek)` / `mcp_call`**，删除/断开无工具（仅 UI，生命周期自动管理，**无空闲超时**）；⑭ **SKILL 零新增工具**；⑮ 递归扫描只见 `<dir>/SKILL.md`（不扫裸 md）；⑯ UI 按 SKILL 路径排序，用系统自带编辑器打开；⑰ 删除跨平台；⑱ 密钥允许明文或 `$VAR`；⑲ 其他插件的技能/工具默认不纳入本插件管理；⑳ on-demand→eager 升档**立即对所有存活会话生效**（各会话在自己的 `agent.ctx` 注册、一次前缀失效、UI 弹窗提示、无需二次确认）；㉑ MCP 单工具启停采用持久化 `disabledTools` 黑名单，新发现工具默认启用，禁用工具对模型完全隐藏且在原生/桥调用边界强制拒绝；㉒ MCP 运行实例按会话隔离，配置仍全局共享
@@ -483,4 +485,3 @@ tmp/               # 插件内部临时文件（AI 不直接引用；无 args_fi
 - 运行时组合：`C:\Users\Zinger\.dsh\profiles\{web,desktop}\cordis.patch.yml`。
 - Slots 树（client Inspect）：`settings.section`、`sidebar.footer.action`。
 - 用户参考实现（桥接 args 文件 workaround 的教训来源）：[alone-tree/Capability-Library](https://github.com/alone-tree/Capability-Library)。
-

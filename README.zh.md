@@ -2,6 +2,8 @@
 
 [English](README.md) | [简体中文](README.zh.md)
 
+> **本地场景实验 fork**：当前工作区是 `dsh-mcp-scenes`（基线 `dsh-skill-mcp-manager@1.3.0`），只用于 MCP 场景权限实验，未发布、未切换正式环境。场景说明、测试结果与边界见 [README.scenes.md](README.scenes.md)；以下正文是继承的上游 README，描述原插件能力。
+
 一站式SKILL和MCP管理器，面向 [DeepSeek Harness](https://github.com/deepseek-ai/deepseek-harness) 的**宿主级插件，并提供MCP工具按需加载功能，再也不用担心MCP工具太多浪费token啦**
 
 ## 页面截图

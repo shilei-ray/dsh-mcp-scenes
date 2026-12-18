@@ -1,9 +1,11 @@
 // MCP tool results follow dsh-mcp-client: raw content stays on the value,
 // render() is the text projection, and finalizeContent admits images.
+// Upstream baseline test: runs under an explicit all-tools scene; default scene policy is covered by scene-smoke.
 
 import { mkdir, writeFile, rm } from "node:fs/promises";
 import { join } from "node:path";
 import { apply } from "../lib/index.js";
+import { writePermissiveScenes } from "./helpers/scene-fixture.mjs";
 import { projectContent } from "../lib/mcp-result.js";
 
 const tmp = join(process.cwd(), `.test-mcp-result-${process.pid}`);
@@ -127,6 +129,7 @@ function modelContent(tool, args, value, exec) {
 
 const failed = [];
 try {
+  await writePermissiveScenes(dataDir);
   await apply(ctx, { dataDir, profile: "__test__", importNativeMcp: false, trialTimeoutMs: 8000, toolCallTimeoutMs: 8000 });
   await ctx.preStep({ agent, signal: { throwIfAborted() {} } }, async () => ({ kind: "enter", messages: [] }));
   const mcpLoad = activeTool("mcp_load");

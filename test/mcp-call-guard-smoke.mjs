@@ -8,10 +8,12 @@
 //      the call context (server/tool, arguments sent, inputSchema) on both the
 //      on-demand bridge and the eager native execute path.
 // Uses an isolated local stdio MCP server and a temp registry.
+// Upstream baseline test: runs under an explicit all-tools scene; default scene policy is covered by scene-smoke.
 
 import { mkdir, writeFile, rm } from "node:fs/promises";
 import { join } from "node:path";
 import { apply } from "../lib/index.js";
+import { writePermissiveScenes } from "./helpers/scene-fixture.mjs";
 
 const tmp = join(process.cwd(), `.test-mcp-call-guard-${process.pid}`);
 const dataDir = join(tmp, "data");
@@ -133,6 +135,7 @@ function modelText(tool, args, value) {
 }
 const failed = [];
 try {
+  await writePermissiveScenes(dataDir);
   await apply(ctx, {
     dataDir,
     profile: "__test__",

@@ -1,6 +1,6 @@
 # MCP 场景实验：设计与边界
 
-> 本文件只描述本地 fork 的新增部分。上游完整设计文档不在本次最小实验副本中；行为与使用说明先看仓库根的 `README.scenes.md`。
+> 本文件只描述本地 fork 的新增部分。上游 `dsh-skill-mcp-manager@1.3.0` 的完整设计已恢复到 [`DESIGN.zh.md`](DESIGN.zh.md)；行为与使用说明先看仓库根的 [`README.scenes.md`](../README.scenes.md)，基线验证记录见 [`专题/scene-1.3.0-baseline-validation.md`](专题/scene-1.3.0-baseline-validation.md)。
 
 ## 数据与策略
 
@@ -12,11 +12,11 @@
 ## 模型面与执行边界
 
 1. `mcp_load` 的模型清单、pre-step 的 `mcp-catalog` 文本都经过 `toolsInScene(session, entry, tools)`。目录仍使用原 `plugin:dsh-skill-mcp-manager` source kind，保证旧目录判等/替换兼容，不新增迁移格式。
-   - `mcp_load` 返回给模型的原始文本可能被宿主截到 12,000 字符，因此先渲染同一份场景过滤结果，再按 9,000 字符上限分页；预留页脚空间，优先在完整行后换页。页脚给出字符总数和下一次调用（`peek:true` + 不透明递增整数 `cursor`）。`cursor` 非 0/缺失即续读，直接读取同一会话快照或活跃连接，不调用 `dispose`/`ensureConnected`，不重载。拼接各页正文得到完整原文本。隔离 rc.4 真机实测：debug 18 个工具完整文本 14,034 字符，两页 8,639 / 5,569；advanced 25 个工具完整文本 18,309 字符，三页 8,811 / 8,450 / 1,401；按字符偏移拼接还原到声明总长，越界 cursor 报错。
+   - `mcp_load` 返回给模型的原始文本可能被宿主截到 12,000 字符，因此先渲染同一份场景过滤结果，再按 9,000 字符上限分页；预留页脚空间，优先在完整行后换页。页脚给出字符总数和下一次调用（`peek:true` + 不透明递增整数 `cursor`）。长度与 `cursor` 都是 JS 字符串的 UTF-16 码元偏移；遇到没有换行可断的超长单行必须硬切时，若切点在代理对中间则退 1 个码元，保证不把 emoji 等非 BMP 字符拆成两个孤立代理项。页脚仍计入 9,000 上限。`cursor` 非 0 且非缺失即续读，直接读取同一会话的活跃连接（无连接时读快照），不调用 `dispose`/`ensureConnected`，不重载；`cursor: 0` 且未 `peek` 等同从头加载。拼接各页正文得到完整原文本。隔离 rc.4 对 `scene.1` 真机实测：debug 18 个工具完整文本 14,034 字符，两页 8,639 / 5,569；advanced 25 个工具完整文本 18,309 字符，三页 8,811 / 8,450 / 1,401；按字符偏移拼接还原到声明总长，越界 cursor 报错。`scene.2` 新增的代理对保护仅经隔离测试验证，未重做真机复跑。
 2. `mcp_call` 先场景准入，再确认，再进入原 `callTool`。被场景拒绝时不会弹审批，也不会向服务器发 `tools/call`。
-3. `eager` 的原生注册集合也经过 `toolsInScene`；每次执行在禁用检查后再次做场景检查与必要确认。因此注册后即使模型留着旧 schema，也不能越过新场景。注册键追加 `::scene=<name>`，切换会重新注册并使旧 disposer 清理多余工具。
+3. `eager` 的原生注册集合也经过 `toolsInScene`；每次执行在禁用检查后再次做场景检查与必要确认。因此注册后即使模型留着旧 schema，也不能越过新场景。注册键追加 `::scene=<name>`，切换会重新注册并使旧 disposer 清理多余工具。`ensureEager` 在注册循环开始前先把本次 `disposers` 登记到会话映射；任一工具注册抛错时，立即逐个释放本次已注册的工具并删除该映射再抛出。这样注册失败不会留下半套新场景原生工具，`switchScene` 的 catch 可以恢复旧场景并重建旧注册。
 4. `approveSceneRisk` 只接受精确 `allowed-once`。没有审批服务、用户拒绝或返回其他结果都抛错，不发送工具调用。
-5. `/mcp-scene` 是用户命令，不是模型工具。空输入/`status`/`list` 返回各场景在当前已发现工具中的数量；参数无效时不改变状态。切换 eager 注册失败则恢复旧场景并尽力重建旧注册。
+5. `/mcp-scene` 是用户命令，不是模型工具。空输入/`status`/`list` 返回各场景在当前已发现工具中的数量；参数无效时不改变状态，错误里列出配置中的可用场景名。状态栏的切换提示、无效参数错误和命令描述里的可选场景名都从当前 `sceneSetup.scenes` 动态生成（默认仍显示 browse/debug/advanced）。切换 eager 注册失败则恢复旧场景并尽力重建旧注册。
 
 ## 已知边界
 
@@ -24,8 +24,14 @@
 - `browse` 的点击、输入等会产生真实外部副作用，不等于只读。`advanced` 默认允许 `*`，所以其他 MCP 服务器也可在那里出现；默认只对六个 Playwright 高风险名称逐次确认。
 - `on-demand` 已加载的连接不因场景切换断开；服务器仍可能已运行。工具发现快照属于会话连接，不是每个场景各起一个进程。
 - 默认名单绑定 `playwright` 的现有 25 个工具名；真实上游若改名/增删工具，需重看 `scenes.json`。行为测试用本地夹具；真实 DSH rc.4 + 真 Playwright 已做隔离验收，见 `D:\ai\mcp-scenes-lab\real-trial\VALIDATION-2026-12-18.md`，未做真实 LLM 自主决策测试，也未切换正式环境。
-- 无场景管理 UI；控制入口只有命令与启动时 JSON。`/mcp-scene` 文案仍写默认三个场景名，即使配置已改名。
+- 无场景图形管理 UI；控制入口只有 `/mcp-scene` 命令与启动时读取的 `scenes.json`。自定义场景名会出现在状态提示、错误和命令描述中；策略文件和可用工具集变化仍需重载/重启。
 
 ## 隔离测试桩
 
-`test/scene-smoke.mjs` 在导入模块前设置临时 `DSH_HOME`，用 mock ctx 加载真实插件代码；通过真实 MCP SDK stdio 客户端连接 `test/fake-playwright.mjs`。审批桩记录所有请求，因此可断言“拒绝发生在审批/服务器调用前”以及“每次允许需单独确认”。两个 agent 各自的工具表是分开的内存 Map，用来验证会话隔离与 eager 注册刷新。它不能替代真实 DSH 宿主或 Playwright 集成测试。
+三层隔离测试：
+
+- `test/scene-smoke.mjs`：在导入模块前设置临时 `DSH_HOME`，用 mock ctx 加载真实插件代码；通过真实 MCP SDK stdio 客户端连接 `test/fake-playwright.mjs`。审批桩记录所有请求，因此可断言“拒绝发生在审批/服务器调用前”以及“每次允许需单独确认”。两个 agent 各自的工具表是分开的内存 Map，用来验证会话隔离与 eager 注册刷新。
+- `test/scene-policy-smoke.mjs`：直接调用 `normalizeSceneSetup` 校验策略规整，并通过 mock 宿主验证自定义场景的运行期行为：旧快照/旧 schema 不能绕过新场景、桥和 eager 调用前各自检查与确认、`allowed-once` 之外的结果拒绝、`ensureEager` 中途失败清理。
+- `test/scene-pagination-smoke.mjs`：复用 mock 宿主和可配置的 `test/helpers/scene-fixture.mjs` 工具声明，验证大目录多页拼接无损、续读不触发重连/重载、非法和越界 cursor、换行优先与超长单行硬切、代理对不被切开、页脚和 9,000 字符上限。
+
+三层共用 `test/helpers/scene-harness.mjs`；它们不能替代真实 DSH 宿主或 Playwright 集成测试，也不能替代真实 LLM 的自主选择验证。

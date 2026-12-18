@@ -1,10 +1,12 @@
 // Per-session MCP instances: two agents each get their own stdio server
 // process; a call in A does not see B's runtime, disposing A does not drop B,
 // and UI snapshot refresh does not leave a shared live instance.
+// Upstream baseline test: runs under an explicit all-tools scene; default scene policy is covered by scene-smoke.
 
 import { mkdir, writeFile, rm } from "node:fs/promises";
 import { join } from "node:path";
 import { apply } from "../lib/index.js";
+import { writePermissiveScenes } from "./helpers/scene-fixture.mjs";
 
 const tmp = join(process.cwd(), `.test-session-isolate-${process.pid}`);
 const dataDir = join(tmp, "data");
@@ -120,6 +122,7 @@ function makeRes() {
 
 const failed = [];
 try {
+  await writePermissiveScenes(dataDir);
   await apply(ctx, {
     dataDir,
     profile: "__test__",

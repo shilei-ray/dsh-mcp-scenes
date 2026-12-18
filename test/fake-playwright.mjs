@@ -4,6 +4,13 @@
 import { Server } from "@modelcontextprotocol/sdk/server/index.js";
 import { StdioServerTransport } from "@modelcontextprotocol/sdk/server/stdio.js";
 import { CallToolRequestSchema, ListToolsRequestSchema } from "@modelcontextprotocol/sdk/types.js";
+import { appendFileSync } from "node:fs";
+
+// Opt-in startup log used by scene-pagination-smoke.mjs to prove that
+// continuation pages never reload (restart) the stdio server.
+if (process.env.FAKE_PLAYWRIGHT_START_LOG) {
+  appendFileSync(process.env.FAKE_PLAYWRIGHT_START_LOG, `${process.pid}\n`, "utf8");
+}
 
 const names = [
   "browser_close", "browser_resize", "browser_click", "browser_console_messages",

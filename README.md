@@ -2,6 +2,8 @@
 
 [English](README.md) | [简体中文](README.zh.md)
 
+> **Local experimental fork**: this working tree is `dsh-mcp-scenes` (based on `dsh-skill-mcp-manager@1.3.0`) for the MCP scenes experiment. It is not published and has not been switched into the production profile. See [README.scenes.md](README.scenes.md) (Chinese) for scene documentation, test results, and limits; the text below is the inherited upstream README describing the original plugin.
+
 One-stop SKILL & MCP manager — a **host-level plugin** for [DeepSeek Harness](https://github.com/deepseek-ai/deepseek-harness) with MCP **on-demand loading**: no more worrying about too many MCP tools burning your tokens.
 
 ## Screenshots

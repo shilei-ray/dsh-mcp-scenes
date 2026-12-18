@@ -10,11 +10,13 @@
 // Session API (seq + eventAt + surface.nodes) and persists whole messages
 // (content + source), so the text-based identity is exercised the way the log
 // stores it. Isolated dataDir, no network, no real profile.
+// Upstream baseline test: runs under an explicit all-tools scene; default scene policy is covered by scene-smoke.
 
 import { mkdir, writeFile, rm } from "node:fs/promises";
 import { join } from "node:path";
 import { homedir } from "node:os";
 import { apply } from "../lib/index.js";
+import { writePermissiveScenes } from "./helpers/scene-fixture.mjs";
 
 const tmp = join(homedir(), ".dsh-catalog-smoke-" + process.pid);
 const dataDir = join(tmp, "data");
@@ -57,6 +59,7 @@ const ctx = {
   logger: { warn() {}, error() {}, info() {} },
 };
 
+await writePermissiveScenes(dataDir);
 await apply(ctx, { dataDir, profile: "__test__", importNativeMcp: false });
 await new Promise((resolve) => setTimeout(resolve, 50));
 

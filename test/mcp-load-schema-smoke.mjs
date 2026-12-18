@@ -4,10 +4,12 @@
 // and peek paths must render it — otherwise the model cannot see parameter
 // structure before calling and can only guess against validation errors.
 // Uses an isolated local stdio MCP server and temp registry.
+// Upstream baseline test: runs under an explicit all-tools scene; default scene policy is covered by scene-smoke.
 
 import { mkdir, writeFile, readFile, rm } from "node:fs/promises";
 import { join } from "node:path";
 import { apply } from "../lib/index.js";
+import { writePermissiveScenes } from "./helpers/scene-fixture.mjs";
 
 const tmp = join(process.cwd(), `.test-mcp-load-schema-${process.pid}`);
 const dataDir = join(tmp, "data");
@@ -121,6 +123,7 @@ function makeAgent() {
 
 const failed = [];
 try {
+  await writePermissiveScenes(dataDir);
   await apply(ctx, {
     dataDir,
     profile: "__test__",

@@ -1,6 +1,7 @@
 // Security and correctness changes: child env scrub, $NAME expansion, browser
 // host guard, /mcp prepare-uninstall, local-command approval, eager mount
 // skipping, connect-failure downgrade, backup retention, reported version.
+// Upstream baseline test: runs under an explicit all-tools scene; default scene policy is covered by scene-smoke.
 
 import { mkdir, writeFile, readFile, rm, readdir } from "node:fs/promises";
 import { join } from "node:path";
@@ -9,6 +10,7 @@ import { readFileSync } from "node:fs";
 import { apply, PLUGIN_VERSION, pruneBackups } from "../lib/index.js";
 import { scrubParentEnv, resolveExplicitEnv, childEnv } from "../lib/child-env.js";
 import { hostPermitted } from "../lib/ui.js";
+import { writePermissiveScenes } from "./helpers/scene-fixture.mjs";
 
 const tmp = join(process.cwd(), ".test-data", "security-smoke-" + process.pid);
 const failed = [];
@@ -155,6 +157,7 @@ async function dispose(effects) {
 {
   const dataDir = join(tmp, "guard");
   await mkdir(dataDir, { recursive: true });
+  await writePermissiveScenes(dataDir);
   const { ctx, routes, commands, effects } = harness();
   await apply(ctx, { dataDir, profile: "__test__", importNativeMcp: false });
   const local = { origin: "http://127.0.0.1:7404", host: "127.0.0.1:7404" };
@@ -195,6 +198,7 @@ async function dispose(effects) {
 {
   const dataDir = join(tmp, "approval-reject");
   await mkdir(dataDir, { recursive: true });
+  await writePermissiveScenes(dataDir);
   const marker = join(tmp, "rejected-start.txt");
   const asks = [];
   const tools = [];
@@ -251,6 +255,7 @@ async function dispose(effects) {
 {
   const dataDir = join(tmp, "approval-full");
   await mkdir(dataDir, { recursive: true });
+  await writePermissiveScenes(dataDir);
   const asks = [];
   const tools = [];
   const effects = [];
@@ -291,6 +296,7 @@ async function dispose(effects) {
 {
   const dataDir = join(tmp, "approval-allow");
   await mkdir(dataDir, { recursive: true });
+  await writePermissiveScenes(dataDir);
   await writeFile(join(dataDir, "settings.json"), `${JSON.stringify({ localCommandApproval: "always-allow" })}\n`, "utf8");
   const asks = [];
   const tools = [];
@@ -335,6 +341,7 @@ async function dispose(effects) {
 {
   const dataDir = join(tmp, "eager");
   await mkdir(dataDir, { recursive: true });
+  await writePermissiveScenes(dataDir);
   await writeFile(join(dataDir, "registry.json"), `${JSON.stringify({
     version: 1,
     entries: [{
@@ -418,6 +425,7 @@ async function dispose(effects) {
 {
   const dataDir = join(tmp, "eager-down");
   await mkdir(dataDir, { recursive: true });
+  await writePermissiveScenes(dataDir);
   await writeFile(join(dataDir, "registry.json"), `${JSON.stringify({
     version: 1,
     entries: [{

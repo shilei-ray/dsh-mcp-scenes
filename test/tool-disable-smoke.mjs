@@ -2,10 +2,12 @@
 // are hidden from model-facing catalogs/load results, are not registered as
 // eager native tools, and are rejected at both bridge and stale eager execute
 // boundaries. Uses an isolated local stdio MCP server and temp registry.
+// Upstream baseline test: runs under an explicit all-tools scene; default scene policy is covered by scene-smoke.
 
 import { mkdir, writeFile, readFile, rm } from "node:fs/promises";
 import { join } from "node:path";
 import { apply } from "../lib/index.js";
+import { writePermissiveScenes } from "./helpers/scene-fixture.mjs";
 
 const tmp = join(process.cwd(), `.test-tool-disable-${process.pid}`);
 const dataDir = join(tmp, "data");
@@ -137,6 +139,7 @@ async function setTool(tool, enabled) {
 
 const failed = [];
 try {
+  await writePermissiveScenes(dataDir);
   await apply(ctx, {
     dataDir,
     profile: "__test__",

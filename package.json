@@ -1,7 +1,7 @@
 {
   "name": "dsh-mcp-scenes",
   "description": "Local experimental fork of dsh-skill-mcp-manager 1.3.0: current-session MCP scenes (browse/debug/advanced) enforced at the model-facing boundary.",
-  "version": "0.1.0-scene.1",
+  "version": "0.1.0-scene.2",
   "publishConfig": {
     "access": "public"
   },

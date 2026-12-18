@@ -1,6 +1,6 @@
 # AGENTS — dsh-skill-mcp-manager 开发维护指南
 
-> **本地场景实验分支（2026-12-18）**：本副本已改名 `dsh-mcp-scenes@0.1.0-scene.1`，只做成 MCP 场景实验；下述发布到 GitHub/npm、切换真实 `desktop` profile 的流程**不适用于这次实验，且未执行**。新增的默认策略、会话状态、审批边界见 `README.scenes.md` 与 `docs/DESIGN.scenes.zh.md`；新行为测试是 `node test/scene-smoke.mjs`（隔离 mock 宿主 + 本地 stdio 夹具）；隔离 rc.4 真机验收见 `D:\ai\mcp-scenes-lab\real-trial\VALIDATION-2026-12-18.md`，未切换正式环境。`mcp_load` 将场景过滤后的定义按 9,000 字符分页，页脚 `cursor` 续读不重载。
+> **本地场景实验分支（2026-12-18）**：本副本已改名 `dsh-mcp-scenes@0.1.0-scene.2`，只做成 MCP 场景实验；下述发布到 GitHub/npm、切换真实 `desktop` profile 的流程**不适用于这次实验，且未执行**。新增的默认策略、会话状态、审批边界见 `README.scenes.md` 与 `docs/DESIGN.scenes.zh.md`；三层隔离行为测试是 `node test/scene-smoke.mjs`、`node test/scene-policy-smoke.mjs`、`node test/scene-pagination-smoke.mjs`（mock 宿主 + 本地 stdio 夹具）。上游 1.3.0 发布基线 16 项已恢复并实测 16/16 通过，记录见 `docs/专题/scene-1.3.0-baseline-validation.md`。`scene.1` 的隔离 rc.4 真机验收见 `D:\ai\mcp-scenes-lab\real-trial\VALIDATION-2026-12-18.md`，未切换正式环境；`scene.2` 的修复只经隔离测试与上游基线验证，未重做真机复跑。`mcp_load` 将场景过滤后的定义按 9,000 字符分页，页脚 `cursor` 续读不重载，硬切时保护 UTF-16 代理对。
 
 面向未来 AI / 人类开发者。改代码前先读这份文件 + `docs/DESIGN.zh.md`（程序架构）+ `docs/HANDOFF.md`（交接）+ `IDEAS.md`（未实现想法）。
 
@@ -23,10 +23,10 @@ lib/ui.js       HTTP 路由 + /skills /mcp 命令 + 跨平台 open/trash + 密�
 lib/session-audit.js 历史会话审核（一次性，只读）：切帧 + 逐帧解码检出旧版 source，唯一写入是插件自己的 session-audit.json
 client/client.js 浏览器端（__ModuleLoader__.load 单文件 bundle，纯 JS React）
 tools/repair-legacy-sessions.mjs 历史会话的一次性修复脚本：仓库里只此一份，issue #2 指向它；**不随 npm 包发布**（.npmignore 排除），只能从 GitHub 取
-test/*.mjs      单元/冒烟测试（发布基线见下方显式清单；e2e-playwright.mjs 需真实运行时，不属于发布基线）
+test/*.mjs      单元/冒烟测试（发布基线见下方显式清单；e2e-playwright.mjs 需真实运行时，不属于发布基线；fork 另有 scene-smoke / scene-policy-smoke / scene-pagination-smoke，辅助在 test/helpers/）
 IDEAS.md        未实现想法
 CHANGELOG.md    已实现变更日志（最新在最上）
-docs/           程序架构（DESIGN.zh.md）、交接（HANDOFF.md）、截图；专题见 docs/专题/（已实现：安全与正确性改动-2026-09-24；已归档：按会话隔离MCP实例-2026-08-31-已归档）
+docs/           程序架构（DESIGN.zh.md、fork 的 DESIGN.scenes.zh.md）、交接（HANDOFF.md）、截图；专题见 docs/专题/（含基线验证 scene-1.3.0-baseline-validation.md；已实现：安全与正确性改动-2026-09-24；已归档：按会话隔离MCP实例-2026-08-31-已归档）
 ```
 
 ## 文档维护
@@ -117,6 +117,11 @@ node test/mcp-load-schema-smoke.mjs # mcp_load（load/peek）与 registry 快照
 node test/session-audit-smoke.mjs# 历史会话审核：候选筛选、扫到 0 静默退休、受影响保持重扫
 node test/security-smoke.mjs   # 环境过滤、$NAME 展开、浏览器主机名、本地命令审批、常驻失败降级、备份保留 5 份
 node test/stdio-transport-smoke.mjs # stdio 超限优雅拒绝：流状态机（无子进程）+ e2e 节需真实运行时（沙箱 spawn EPERM 自动跳过）
+
+# 本地场景实验新增回归（全绿；前面 16 项按 fork 的测试前置运行）
+node test/scene-smoke.mjs          # 场景冒烟：可见性/审批/会话隔离/eager 刷新（19 checks）
+node test/scene-policy-smoke.mjs   # 自定义策略/旧快照与旧 schema 绕过/注册失败原子清理（14 checks）
+node test/scene-pagination-smoke.mjs # mcp_load 分页、续读不重载、非法 cursor、UTF-16 代理对（7 checks）
 
 # 装进 desktop profile —— 单源切换约定（2026-11-09 起）：同一时间只装一种形态，日常 npm 托管（商店版），开发时临时切 link:、开发完切回，切换后重启 DSH
 # 日常默认 npm 托管的理由：宿主内核升级后本机行为 = 普通用户行为，插件挂了才需要修补代码

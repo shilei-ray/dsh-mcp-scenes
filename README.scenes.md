@@ -2,7 +2,7 @@
 
 这是一个**本地实验 fork**，基线是 `dsh-skill-mcp-manager@1.3.0`。它把 MCP 工具按用途分成场景，由用户通过 `/mcp-scene` 为**当前对话**切换，默认只开放网页阅读与基础交互。
 
-> 状态：`0.1.0-scene.1` 的源码、隔离行为冒烟测试和隔离 DSH rc.4 真机验收通过，并修复了真机发现的 `mcp_load` 截断（分页续读）。**只在独立实验 DSH home 中安装过，未发布、未切换正式环境。** 不要把它当成已在正式环境验证的生产安全边界。
+> 状态：`0.1.0-scene.2` 的语法检查、三层隔离行为测试和恢复后的上游 1.3.0 发布基线（16/16）通过。`scene.1` 的源码曾在独立 DSH rc.4 实验环境中完成真机验收；`scene.2` 只修复了下述缺陷，验证范围是隔离 mock 宿主与上游基线，**未重新做真机复跑**。**只在独立实验 DSH home 中安装过 `scene.0`/`scene.1`，未发布、未切换正式环境。** 不要把它当成已在正式环境验证的生产安全边界。
 
 ## 为什么做这个实验
 
@@ -42,7 +42,7 @@
 
 **边界**：切换不会抹掉模型已经看过的历史消息或工具定义。它阻止的是未授权工具继续执行，不是历史内容泄露防护。`browse` 的点击、输入、按键本身也能改变外部状态，仍应只在受控页面使用。高风险工具的“确认”只要求宿主返回精确的 `allowed-once`；没有确认通道时默认拒绝。非确认工具的宿主权限策略仍照常生效，本层不替代沙箱或审批。
 
-隔离行为测试覆盖了 on-demand 的 `mcp_load` 可见清单、分页续读与越界 cursor、模型目录、`mcp_call` 拒绝与逐次确认，也覆盖 eager 原生工具按会话注册、降级移除多余工具、两个 agent 各自保留场景。另在隔离 DSH rc.4 真机实测了审批弹窗、真实 Playwright 和重启行为；不等同于真实 LLM 自主选择工具或所有高风险工具逐个实弹。
+隔离行为测试分三层：`test/scene-smoke.mjs` 覆盖 on-demand 的 `mcp_load` 可见清单、分页续读与越界 cursor、模型目录、`mcp_call` 拒绝与逐次确认，也覆盖 eager 原生工具按会话注册、降级移除多余工具、两个 agent 各自保留场景；`test/scene-policy-smoke.mjs` 覆盖自定义 `scenes.json`、旧快照/旧 schema 绕过尝试、审批边界和 eager 注册失败回滚；`test/scene-pagination-smoke.mjs` 覆盖多页拼接、续读不重载、无效 cursor 和 UTF-16 代理对边界。另在隔离 DSH rc.4 真机实测了 `scene.1` 的分页、审批弹窗、真实 Playwright 和重启行为；不等同于真实 LLM 自主选择工具或所有高风险工具逐个实弹。
 
 ## 自定义策略
 
@@ -73,30 +73,35 @@
 - 一个工具必须命中 `allow` 才可见/可调；命中 `confirm` 且被允许时，每次调用单独审批。
 - 未知工具默认拒绝。场景策略按真实发现的工具快照评估，所以服务器新增的高风险工具不会只因旧白名单就自动在 `browse` 暴露，除非它命中该场景的允许规则。
 - 文件只在插件启动时读取。改完要重载/重启才会生效；无效文件会记录警告并回退内置策略，不会让插件启动失败。
-- 自定义场景名可以切换，但当前 `/mcp-scene` 提示文本仍写默认的三个示例名；这只是提示文案限制。
+- 自定义场景名会反映在 `/mcp-scene` 的状态提示、无效参数错误和命令描述中；命令只接受场景名或 `status`/`list`，仍没有图形管理界面。
 
 ## 改了哪些地方
 
-- `lib/index.js`：默认场景与匹配函数；每个会话的当前场景；eager 注册过滤与调用前守卫；`mcp_load` 清单过滤和 9,000 字符分页/续读；`mcp_call` 调用前守卫；模型目录描述；`/mcp-scene` 命令；启动读取策略。
-- `package.json`：改名为本地实验包 `dsh-mcp-scenes@0.1.0-scene.1`，避免被误认为原 npm 包的新版本；声明本说明进打包清单。
+- `lib/index.js`：默认场景与匹配函数；每个会话的当前场景；eager 注册过滤、失败原子清理与调用前守卫；`mcp_load` 清单过滤和 9,000 字符分页/续读（硬切时不让代理对跨页）；`mcp_call` 调用前守卫；模型目录描述；`/mcp-scene` 命令（提示动态取自配置的场景名）；启动读取策略。
+- `package.json`：改名为本地实验包 `dsh-mcp-scenes@0.1.0-scene.2`，避免被误认为原 npm 包的新版本；声明本说明进打包清单。
 - `cordis.patch.yml`：bundle 自动挂载的本地插件名改为 `dsh-mcp-scenes`；示例配置同步。
-- `test/fake-playwright.mjs`：只用于测试的 MCP stdio 夹具，声明 25 个工具名；不启动浏览器，不联网。
+- `test/fake-playwright.mjs`：只用于测试的 MCP stdio 夹具，声明 25 个工具名；不启动浏览器，不联网。`test/helpers/scene-fixture.mjs` 是策略/分页测试用的可配置工具声明夹具。
 - `test/scene-smoke.mjs`：隔离冒烟，自建 mock 宿主；真实加载改后的原插件模块，通过真实 MCP SDK 连接本地夹具。`DSH_HOME`、注册表、日志全部在 `D:\ai\mcp-scenes-lab\tmp` 下。
+- `test/scene-policy-smoke.mjs` 与 `test/scene-pagination-smoke.mjs`：场景策略边界和大目录/分页回归；共用 `test/helpers/scene-harness.mjs`。
+- 上游 1.3.0 的 `lib/*`、`client/client.js`、测试、`tools/`、完整 `CHANGELOG.md` 与架构/交接文档已恢复到本仓库；7 个导入真实插件的上游测试为启用默认 `browse` 的 fork 显式加了测试专用 `scenes.json`/策略前置，不改生产默认策略，断言保持原样。上游其余测试未改动。
 
 ## 已验证与未验证
 
-最终源码已运行（Node `v24.22.3`）：
+最终源码已运行（Windows，Node `v24.22.3`）：
 
 ```powershell
 node --check lib/index.js
-node --check test/scene-smoke.mjs
-node --check test/fake-playwright.mjs
+# 其余 lib/client/测试/夹具文件语法检查全部通过
 node test/scene-smoke.mjs
+node test/scene-policy-smoke.mjs
+node test/scene-pagination-smoke.mjs
 ```
 
-结果：`SCENE_SMOKE_OK 19 checks`。检查包括：真实注册与发现 25 个工具、三场景 14/18/25 的可见性、桥调用拒绝先于确认、每次高风险调用都请求确认、只放行 `allowed-once`、查看状态、无效场景不改状态、两个 agent 互不影响、eager 注册/移除及原生工具审批；另以 800 字符填充描述强制大目录，三页 8,773 / 8,637 / 6,566 字符无损拼回 23,617 字符、25 个工具，越界 cursor 被拒。该 fork 只带 `test/scene-smoke.mjs` 和夹具，不包含上游 AGENTS 列出的完整测试基线。
+结果：`SCENE_SMOKE_OK 19 checks`、`SCENE_POLICY_SMOKE_OK 14 checks`、`SCENE_PAGINATION_SMOKE_OK 7 checks`。冒烟检查包括：真实注册与发现 25 个工具、三场景 14/18/25 的可见性与桥调用拒绝、每次高风险调用都请求确认、只放行 `allowed-once`、查看状态、无效场景不改状态、两个 agent 互不影响、eager 注册/移除及原生工具审批；另以 800 字符填充描述强制大目录，三页 8,773 / 8,637 / 6,566 字符无损拼回 23,617 字符、25 个工具，越界 cursor 被拒。策略测试覆盖自定义场景显示、旧快照/旧 schema 不越过新场景、确认名单边界、eager 切换失败恢复及中途注册失败不残留半套原生工具；分页测试覆盖页边界、无损拼接、续读不重载、越界/非法 cursor、换行优先、超长单行硬切、非 BMP 字符不被切成半个代理对、声明总长与请求长度上限。
 
-正式环境尚未验证/未切换。隔离真机记录见 `D:\ai\mcp-scenes-lab\real-trial\VALIDATION-2026-12-18.md`：rc.4 加载、审批 UI、真实 Playwright 的 navigate / 调试工具 / evaluate、重试拒绝、会话隔离与重启都做过。修复后的 `scene.1` 又在该隔离环境复验：debug 的 18 个工具完整文本 14,034 字符，两页 8,639 / 5,569 字符；advanced 的 25 个工具完整文本 18,309 字符，三页 8,811 / 8,450 / 1,401 字符；逐页拼接与声明总长一致，越界 cursor 返回错误。详细数据、文件哈希和仍未做的发布步骤见 `D:\ai\mcp-scenes-lab\real-trial\DELIVERY-2026-12-18.md`。未验证真实 LLM 自主调用、其余高风险工具逐个实弹、上游完整测试基线、管理页 UI、升级/卸载回滚，也未发布到 npm/GitHub。
+上游 1.3.0 的 16 项发布基线按 `AGENTS.md` 显式清单逐一运行，全部通过（16/16）。其中 `test/stdio-transport-smoke.mjs` 含真实子进程的 e2e 节实际执行并通过，不是沙箱跳过。详见 [`docs/专题/scene-1.3.0-baseline-validation.md`](docs/专题/scene-1.3.0-baseline-validation.md)。
+
+正式环境尚未验证/未切换。`scene.1` 的隔离真机记录见 `D:\ai\mcp-scenes-lab\real-trial\VALIDATION-2026-12-18.md`：rc.4 加载、审批 UI、真实 Playwright 的 navigate / 调试工具 / evaluate、重试拒绝、会话隔离与重启都做过；修复分页后的 `scene.1` 又在该隔离环境复验：debug 的 18 个工具完整文本 14,034 字符，两页 8,639 / 5,569 字符；advanced 的 25 个工具完整文本 18,309 字符，三页 8,811 / 8,450 / 1,401 字符；逐页拼接与声明总长一致，越界 cursor 返回错误。详细数据、文件哈希和仍未做的发布步骤见 `D:\ai\mcp-scenes-lab\real-trial\DELIVERY-2026-12-18.md`。**`scene.2` 改动后未重新在隔离 rc.4 真机复跑**；未验证真实 LLM 自主调用、其余高风险工具逐个实弹、管理页 UI、升级/卸载回滚，也未发布到 npm/GitHub。
 
 ## 尚不激活
 
