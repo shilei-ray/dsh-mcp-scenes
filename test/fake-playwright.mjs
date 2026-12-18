@@ -11,6 +11,11 @@ import { appendFileSync } from "node:fs";
 if (process.env.FAKE_PLAYWRIGHT_START_LOG) {
   appendFileSync(process.env.FAKE_PLAYWRIGHT_START_LOG, `${process.pid}\n`, "utf8");
 }
+// Opt-in startup delay for scene-policy-smoke race tests: the process is
+// alive (and its start-log entry is written) while the initialize handshake is
+// still pending, giving the test a deterministic window to switch scenes.
+const startDelay = Number.parseInt(process.env.FAKE_PLAYWRIGHT_START_DELAY_MS ?? "0", 10);
+if (startDelay > 0) await new Promise((resolve) => setTimeout(resolve, startDelay));
 
 const names = [
   "browser_close", "browser_resize", "browser_click", "browser_console_messages",

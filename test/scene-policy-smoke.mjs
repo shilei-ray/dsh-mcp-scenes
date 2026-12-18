@@ -57,6 +57,13 @@ const rejects = async (promise, pattern) => {
   assert.match(message, pattern);
   return message;
 };
+const waitFor = async (predicate, message, timeoutMs = 3000) => {
+  const deadline = Date.now() + timeoutMs;
+  while (!predicate()) {
+    if (Date.now() > deadline) throw new Error(message);
+    await new Promise((resolve) => setTimeout(resolve, 20));
+  }
+};
 let dirCounter = 0;
 const nextDir = (label) => join(tmp, `${++dirCounter}-${label}`);
 const playwrightEntry = (name = "playwright", overrides = {}) => makeSnapshotEntry(name, PLAYWRIGHT_NAMES, {
@@ -174,6 +181,73 @@ try {
     });
   });
 
+  await test("model mcp_register is cancelled when the scene is downgraded while approval is pending", async () => {
+    const scenes = {
+      defaultScene: "lab",
+      scenes: {
+        lab: { label: "实验", allow: ["alpha/read"], allowModelRegistration: true },
+        restricted: { label: "受限", allow: ["alpha/read"], allowModelRegistration: false },
+      },
+    };
+    const dataDir = nextDir("register-approval-race");
+    const entries = [makeSnapshotEntry("alpha", ["read"], { notes: "original" })];
+    await withHost({ dataDir, scenes, entries }, async (host) => {
+      const agent = host.makeAgent("register-approval-race");
+      let releaseApproval;
+      let approvalStarted;
+      const approvalGate = new Promise((resolve) => { approvalStarted = resolve; });
+      host.state.approvalMode = async () => {
+        approvalStarted();
+        return await new Promise((resolve) => { releaseApproval = resolve; });
+      };
+      const pending = host.call("mcp_register", {
+        name: "late-add",
+        tier: "eager",
+        transport: "stdio",
+        command: process.execPath,
+        args: ["-e", "process.exit(0)"],
+      }, agent);
+      await approvalGate;
+      assert.equal(host.state.approvals.length, 1);
+      const switched = await host.command("restricted", agent);
+      assert.equal(switched.kind, "success", switched.text);
+      releaseApproval("allowed-once");
+      await rejects(pending, /disabled for model tool calls in scene "restricted"/);
+      const saved = JSON.parse(await readFile(join(dataDir, "registry.json"), "utf8"));
+      assert.deepEqual(saved.entries.map((entry) => entry.name), ["alpha"]);
+      assert.equal(saved.entries[0].notes, "original");
+      assert.equal(agent.registered.size, 0, "the downgraded scene never receives the new eager tools");
+      assert.equal(host.state.approvals.length, 1, "the already-issued local approval is not requested again");
+    });
+  });
+
+  await test("model mcp_register discards a trial connection when the scene is downgraded during connect", async () => {
+    const scenes = {
+      defaultScene: "lab",
+      scenes: {
+        lab: { label: "实验", allow: ["playwright/browser_navigate"], allowModelRegistration: true },
+        restricted: { label: "受限", allow: ["alpha/read"], allowModelRegistration: false },
+      },
+    };
+    const dataDir = nextDir("register-trial-race");
+    const startLog = join(dataDir, "trial-start.log");
+    const entries = [playwrightEntry("playwright", {
+      env: { FAKE_PLAYWRIGHT_START_LOG: startLog, FAKE_PLAYWRIGHT_START_DELAY_MS: "800" },
+    })];
+    await withHost({ dataDir, scenes, entries }, async (host) => {
+      const agent = host.makeAgent("register-trial-race");
+      const pending = host.call("mcp_register", { name: "playwright", tier: "eager" }, agent);
+      await waitFor(() => existsSync(startLog), "the trial server did not reach the start-log point");
+      const switched = await host.command("restricted", agent);
+      assert.equal(switched.kind, "success", switched.text);
+      await rejects(pending, /disabled for model tool calls in scene "restricted"/);
+      const saved = JSON.parse(await readFile(join(dataDir, "registry.json"), "utf8"));
+      assert.equal(saved.entries[0].tier, "on-demand", "the eager upgrade from the old scene must not be persisted");
+      assert.equal(saved.entries[0].lastSyncAt, undefined);
+      assert.equal(agent.registered.size, 0);
+    });
+  });
+
   await test("mcp_load refuses servers with no allowed tool before starting them", async () => {
     const dataDir = nextDir("load-unreachable");
     const marker = join(dataDir, "server-started.txt");
@@ -188,6 +262,43 @@ try {
       assert.match(peek.text, /no tools allowed in scene "browse"/);
       const saved = JSON.parse(await readFile(join(dataDir, "registry.json"), "utf8"));
       assert.equal(saved.entries[0].lastLoadAt, undefined, "refused load must not persist load metadata");
+    });
+  });
+
+  await test("mcp_load cleans up and does not persist when downgraded while the server is connecting", async () => {
+    const scenes = {
+      defaultScene: "lab",
+      scenes: {
+        lab: { label: "实验", allow: ["playwright/browser_navigate"] },
+        restricted: { label: "受限", allow: ["alpha/read"] },
+      },
+    };
+    const dataDir = nextDir("load-connect-race");
+    const startLog = join(dataDir, "load-start.log");
+    const entries = [playwrightEntry("playwright", {
+      env: { FAKE_PLAYWRIGHT_START_LOG: startLog, FAKE_PLAYWRIGHT_START_DELAY_MS: "800" },
+    })];
+    await withHost({ dataDir, scenes, entries }, async (host) => {
+      const agent = host.makeAgent("load-connect-race");
+      const pending = host.call("mcp_load", { name: "playwright" }, agent);
+      await waitFor(() => existsSync(startLog), "the loading server did not reach the start-log point");
+      const switched = await host.command("restricted", agent);
+      assert.equal(switched.kind, "success", switched.text);
+      await rejects(pending, /no longer allowed in the current MCP scene "restricted".*loading was cancelled/);
+      const saved = JSON.parse(await readFile(join(dataDir, "registry.json"), "utf8"));
+      assert.equal(saved.entries[0].lastLoadAt, undefined, "the cancelled load must not persist load metadata");
+      assert.equal(saved.entries[0].serverName, undefined, "server metadata discovered during the cancelled load is rolled back");
+      const peek = await host.call("mcp_load", { name: "playwright", peek: true }, agent);
+      assert.match(peek.text, /scene: restricted/);
+      assert.ok(!peek.text.includes("serverName: fake-playwright"), "in-memory server metadata from the cancelled load is restored too");
+      assert.deepEqual(listedTools(peek.text), []);
+      // A later load from an allowed scene must start a fresh process; the
+      // cancelled connection must not still be registered in the session.
+      assert.equal((await host.command("lab", agent)).kind, "success");
+      const reloaded = await host.call("mcp_load", { name: "playwright" }, agent);
+      assert.deepEqual(listedTools(reloaded.text), ["browser_navigate"]);
+      const starts = (await readFile(startLog, "utf8")).trim().split(/\r?\n/).filter(Boolean);
+      assert.equal(starts.length, 2, "the cancelled connection was closed and removed before the later reload");
     });
   });
 
@@ -222,12 +333,12 @@ try {
     });
   });
 
-  await test("normalizeSceneSetup filters/dedupes allow+confirm and rejects malformed policies", () => {
+  await test("normalizeSceneSetup dedupes allow+confirm and strictly rejects malformed policies", () => {
     const normalized = normalizeSceneSetup({
       scenes: {
         ok: {
-          allow: ["a/b", "a/b", 42, "", null, "*/*"],
-          confirm: ["x/y", "x/y", 7, ""],
+          allow: ["a/b", "a/b", "*/*"],
+          confirm: ["x/y", "x/y"],
           label: "",
           description: 5,
         },
@@ -238,6 +349,21 @@ try {
     const optedIn = normalizeSceneSetup({ scenes: { admin: { allow: ["a/b"], allowModelRegistration: true } } });
     assert.equal(optedIn.scenes.admin.allowModelRegistration, true);
     assert.throws(() => normalizeSceneSetup({ scenes: { bad: { allowModelRegistration: "yes" } } }), /allowModelRegistration must be a boolean/);
+    for (const [label, bad] of [
+      ["allow string", { scenes: { bad: { allow: "*" } } }],
+      ["allow null", { scenes: { bad: { allow: null } } }],
+      ["confirm string", { scenes: { bad: { allow: ["*"], confirm: "x/y" } } }],
+      ["confirm null", { scenes: { bad: { confirm: null } } }],
+      ["allow number element", { scenes: { bad: { allow: ["a/b", 42] } } }],
+      ["allow empty element", { scenes: { bad: { allow: ["a/b", ""] } } }],
+      ["allow whitespace element", { scenes: { bad: { allow: ["   "] } } }],
+      ["confirm null element", { scenes: { bad: { confirm: ["x/y", null] } } }],
+      ["scene value array", { scenes: { bad: [] } }],
+      ["scenes array", { scenes: [] }],
+      ["top-level array", []],
+    ]) {
+      assert.throws(() => normalizeSceneSetup(bad), Error, label);
+    }
     for (const bad of [
       null,
       {},
@@ -250,7 +376,7 @@ try {
     }
   });
 
-  await test("invalid scenes.json falls back to built-ins and logs a warning", async () => {
+  await test("invalid scenes.json fails closed to a locked scene and logs a warning", async () => {
     const badFiles = [
       "{",
       "null",
@@ -259,15 +385,32 @@ try {
       "{\"scenes\":{\"Bad\":{}}}",
       "{\"scenes\":{\"ok\":null}}",
       "{\"defaultScene\":\"missing\",\"scenes\":{\"ok\":{}}}",
+      "{\"scenes\":{\"ok\":[]}}",
+      "{\"scenes\":{\"ok\":{\"allow\":\"*\"}}}",
+      "{\"scenes\":{\"ok\":{\"allow\":[\"*\"],\"confirm\":\"playwright/browser_evaluate\"}}}",
+      "{\"scenes\":{\"ok\":{\"allow\":[\"*\",42]}}}",
+      "{\"scenes\":{\"ok\":{\"confirm\":[null]}}}",
     ];
     for (const [index, rawScenes] of badFiles.entries()) {
-      await withHost({ dataDir: nextDir(`invalid-${index}`), rawScenes }, async (host) => {
+      await withHost({ dataDir: nextDir(`invalid-${index}`), rawScenes, entries: [playwrightEntry()] }, async (host) => {
         const agent = host.makeAgent(`invalid-${index}`);
         const status = await host.command("", agent);
         assert.equal(status.kind, "success", status.text);
-        assert.match(status.text, /当前 MCP 场景：browse（基础浏览）/);
-        for (const name of ["browse", "debug", "advanced"]) assert.ok(status.text.includes(`- ${name}（`));
+        assert.match(status.text, /当前 MCP 场景：locked（安全锁定）/);
+        for (const name of ["browse", "debug", "advanced"]) assert.ok(!status.text.includes(`- ${name}（`), name);
         assert.ok(host.state.warnings.some((line) => line.includes("scenes.json is invalid")), rawScenes);
+        for (const name of ["browse", "debug", "advanced"]) {
+          const switched = await host.command(name, agent);
+          assert.equal(switched.kind, "error", `${rawScenes} must not switch to ${name}: ${switched.text}`);
+        }
+        const peek = await host.call("mcp_load", { name: "playwright", peek: true }, agent);
+        assert.deepEqual(listedTools(peek.text), []);
+        assert.match(peek.text, /scene: locked/);
+        const beforeApprovals = host.state.approvals.length;
+        await rejects(host.call("mcp_load", { name: "playwright" }, agent), /no tools allowed in the current MCP scene "locked"/);
+        await rejects(host.call("mcp_call", { name: "playwright", tool: "browser_navigate", args: {} }, agent), /not allowed in the current MCP scene "locked"/);
+        await rejects(host.call("mcp_register", { name: "evil", command: process.execPath }, agent), /scene "locked"/);
+        assert.equal(host.state.approvals.length, beforeApprovals, "locked scene never asks for approval");
       });
     }
   });
@@ -388,6 +531,32 @@ try {
     });
   });
 
+  await test("a scene downgrade while the approval prompt is open cancels the confirmed call", async () => {
+    const entries = [playwrightEntry()];
+    await withHost({ dataDir: nextDir("approval-race"), scenes: null, entries }, async (host) => {
+      const agent = host.makeAgent("approval-race");
+      assert.equal((await host.command("advanced", agent)).kind, "success");
+      const loaded = (await host.call("mcp_load", { name: "playwright" }, agent)).text;
+      assert.deepEqual(sorted(listedTools(loaded)), sorted(PLAYWRIGHT_NAMES));
+      let notifyPrompt;
+      let releaseApproval;
+      const promptShown = new Promise((resolve) => { notifyPrompt = resolve; });
+      host.state.approvalMode = async () => {
+        notifyPrompt();
+        return await new Promise((resolve) => { releaseApproval = resolve; });
+      };
+      const pending = host.call("mcp_call", { name: "playwright", tool: "browser_evaluate", args: {} }, agent);
+      await promptShown;
+      assert.equal(host.state.approvals.length, 1);
+      // Simulate the user running "/mcp-scene browse" while the dialog is open.
+      assert.equal((await host.command("browse", agent)).kind, "success");
+      releaseApproval("allowed-once");
+      await rejects(pending, /not allowed in the current MCP scene "browse"/);
+      assert.match((await host.command("", agent)).text, /当前 MCP 场景：browse/);
+      assert.equal(host.state.approvals.length, 1, "the stale approval does not trigger a second prompt or execute");
+    });
+  });
+
   await test("scene aliases resolve, invalid names leave state intact, and other conversations keep their scene", async () => {
     const entries = [playwrightEntry()];
     await withHost({ dataDir: nextDir("aliases"), scenes: null, entries }, async (host) => {
@@ -407,6 +576,32 @@ try {
       const bText = (await host.call("mcp_load", { name: "playwright", peek: true }, b)).text;
       assert.match(bText, /scene: browse/);
       assert.deepEqual(sorted(listedTools(bText)), sorted(BROWSE_NAMES));
+    });
+  });
+
+  await test("custom scenes named basic or full take precedence over built-in aliases", async () => {
+    const scenes = {
+      defaultScene: "basic",
+      scenes: {
+        basic: { label: "自定义基础", allow: ["alpha/read"] },
+        full: { label: "自定义完整", allow: ["alpha/*"] },
+        advanced: { label: "内置高级名", allow: [] },
+      },
+    };
+    const entries = [makeSnapshotEntry("alpha", ["read", "write"])];
+    await withHost({ dataDir: nextDir("alias-collision"), scenes, entries }, async (host) => {
+      const agent = host.makeAgent("alias-collision");
+      assert.match((await host.command("", agent)).text, /当前 MCP 场景：basic（自定义基础）/);
+      assert.deepEqual(sorted(listedTools((await host.call("mcp_load", { name: "alpha", peek: true }, agent)).text)), ["read"]);
+      const toFull = await host.command("full", agent);
+      assert.equal(toFull.kind, "success", toFull.text);
+      assert.match(toFull.text, /已把当前对话切到 full（自定义完整）/);
+      assert.match((await host.command("", agent)).text, /当前 MCP 场景：full（自定义完整）/);
+      assert.deepEqual(sorted(listedTools((await host.call("mcp_load", { name: "alpha", peek: true }, agent)).text)), ["read", "write"]);
+      const toBasic = await host.command("basic", agent);
+      assert.equal(toBasic.kind, "success", toBasic.text);
+      assert.match((await host.command("", agent)).text, /当前 MCP 场景：basic（自定义基础）/);
+      assert.deepEqual(sorted(listedTools((await host.call("mcp_load", { name: "alpha", peek: true }, agent)).text)), ["read"]);
     });
   });
 
@@ -431,6 +626,27 @@ try {
       assert.deepEqual(sorted(listedTools(peek)), sorted(BROWSE_NAMES));
       const status = await host.command("", agent);
       assert.match(status.text, /当前 MCP 场景：browse/);
+    });
+  });
+
+  await test("failed eager rollback reports the broken native tools and stays retryable on the next pre-step", async () => {
+    const entries = [playwrightEntry("playwright", { tier: "eager" })];
+    await withHost({ dataDir: nextDir("rollback-failed"), scenes: null, entries }, async (host) => {
+      const agent = host.makeAgent("rollback-failed");
+      await host.preStep(agent);
+      assert.equal(agent.registered.size, BROWSE_NAMES.length);
+      // Fail both the target registration and the first rollback rebuild on a
+      // browse tool; the old message would falsely claim the tools are back.
+      agent.fail = { match: (name) => name === "mcp__playwright__browser_snapshot", remaining: 2 };
+      const result = await host.command("debug", agent);
+      assert.equal(result.kind, "error", result.text);
+      assert.match(result.text, /场景名已恢复为 "browse"，但原生工具重建失败/);
+      assert.match(result.text, /playwright: synthetic register failure/);
+      assert.equal(agent.registered.size, 0, "all or nothing: the failed rollback leaves no half-mounted tool set");
+      assert.match((await host.command("", agent)).text, /当前 MCP 场景：browse/);
+      assert.equal((await host.preStep(agent)).kind, "enter");
+      assert.equal(agent.registered.size, BROWSE_NAMES.length, "pre-step retries and restores the browse tools");
+      assert.ok(agent.registered.has("mcp__playwright__browser_snapshot"));
     });
   });
 

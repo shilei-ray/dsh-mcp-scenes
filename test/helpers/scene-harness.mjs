@@ -83,7 +83,7 @@ export async function createSceneHost({
   const approval = {
     async request(request) {
       state.approvals.push(request);
-      return state.approvalMode;
+      return typeof state.approvalMode === "function" ? await state.approvalMode(request) : state.approvalMode;
     },
   };
   const logger = {

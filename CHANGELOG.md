@@ -2,6 +2,29 @@
 
 > 公开 fork `dsh-mcp-scenes` 的变更记在最上方，按预发布版本记录。下方保留基线 `dsh-skill-mcp-manager@1.3.0` 及更早的上游发布历史，便于追溯。
 
+## 0.1.0-scene.5 — 2026-12-19（未发布候选）
+
+### Security
+
+- **损坏的策略文件 fail-closed**：`scenes.json` 存在但无法读取、JSON 损坏或结构无效时，不再警告后回退到内置 `browse/debug/advanced`，而是进入唯一的 `locked`（安全锁定）场景。该场景不开放任何 MCP 工具、不请求审批，并拒绝模型发起的 `mcp_register`；安全锁定仅影响当前进程，不覆盖用户策略文件，修正文件并重启 DSH 后恢复。只有文件缺失（`ENOENT`）继续使用内置默认策略。
+- **策略类型校验不再静默吞掉 `allow` / `confirm`**：`normalizeSceneSetup` 拒绝数组形式的顶层、`scenes` 或场景项，也拒绝非对象的场景值；`allow` / `confirm` 省略时仍为 `[]`，出现时必须是仅含非空字符串的数组（`trim()` 判空、重复项去重），否则整份策略被判无效并进入 `locked`。此前 `confirm` 误写成字符串或 `null` 会被静默吞成 `[]`，而 `allow` 仍生效，可能在无提示下移除高风险工具的逐次确认门。
+- **审批竞态的二次场景检查**：`approveSceneRisk` 在异步审批返回 `allowed-once` 后、真正调用 MCP 工具前，重新按当前会话场景检查 `toolAllowedInScene`。等待审批期间用户用 `/mcp-scene` 降级到不允许该工具的场景（例如 `advanced → browse`）时，本次已点「允许一次」的调用被取消，不发送给服务器，也不再次弹审批；若切到仍允许该工具的场景，已获得的单次批准继续有效。
+- **模型 `mcp_register` 在审批/试连竞态下不再越权保存**：新增 `assertModelRegistrationAllowed`，模型调用在入口、异步本地审批返回后、试连与关闭临时连接后写注册表前都按当前会话场景检查 `allowModelRegistration`。审批等待期间或最长 30 秒的试连期间切到不允许模型注册的场景，调用拒绝，不保存新条目、不同步 eager，试连连接不保留。
+- **模型 `mcp_load` 在加载过程中场景降级会取消并清理**：在入口、`disposeSessionEntry` 后、`ensureConnected` 后、`snapshotTools` 完成后写状态前逐次检查 `sceneMayGrantServer`。降级时抛明确的取消错误，关闭并移除本次新建连接，把 `applyServerMetadata` 写入的内存元数据恢复为加载前值；不写 `tools`、`lastLoadAt` 或注册表，也不把该 eager 条目记为 `eagerConnectFailed`。入口即无权时保留原行为：拒绝且不启动进程、不写状态。
+
+### Fixed
+
+- **eager 切换回滚失败不再谎称“已恢复”**：`switchScene` 的 catch 在恢复旧场景名逐项重建旧 eager 注册时，收集并报告重建失败（服务器名与错误），将条目加入 `eagerConnectFailed` 并删除注册键，保留 `agent/pre-step`、手动加载或再次切换的重试；错误明确区分“场景名已恢复”与“原生工具重建失败”，不再吞错后声称完整恢复。
+- **同名自定义 `basic` / `full` 优先于内置别名**：`/mcp-scene` 先检查 `sceneSetup.scenes` 是否有该自有属性；存在时直接切换到同名配置场景，只有不存在时才将 `basic`/`full` 映射为 `browse`/`advanced`。修复配置校验通过且被列出的同名场景无法选中或切错策略的问题。
+
+### Tests
+
+- `test/scene-policy-smoke.mjs` 由 19 增至 **25 checks**：原“无效文件回退内置策略”改为覆盖 7 种损坏文件进入 `locked`、状态不列内置场景、无法切换/加载/调用/注册、无审批；新增审批等待期间 `mcp_call` 降级的竞态回归（真实 `mcp_call` + 可挂起的审批桩）；并新增契约级/运行期回归：严格策略数组类型与锁定、`mcp_register` 审批等待与试连中降级、`mcp_load` 连接等待中降级后清理并重可加载、恢复旧 eager 工具再次失败如实报错且 pre-step 可重试、自定义 `basic`/`full` 优先别名。
+- `test/helpers/scene-harness.mjs` 的 `approvalMode` 支持设为函数并返回 Promise，保持原字符串模式兼容。
+- `test/fake-playwright.mjs` 支持可选 `FAKE_PLAYWRIGHT_START_DELAY_MS`，在写启动日志后延迟初始化握手，稳定构造 `mcp_load` 连接中的场景切换窗口。
+- 场景回归合计 **71 checks**：`scene-smoke` 19、`scene-policy-smoke` 25、`scene-pagination-smoke` 7、`scene-profile-smoke` 20；上游 1.3.0 基线 16 项保持通过。
+- 本地验证（Windows，Node `v24.22.3`）：`node scripts/verify.mjs all` 输出 `VERIFY_OK 55/55 checks passed`（语法、上游基线 16 文件、场景四组 71 checks）；`node scripts/check-package.mjs` 输出 `PACKAGE_CHECK_OK 21 files whitelisted (package.json)`。本轮为自动化与隔离桩验证，未重新跑真实 LLM / 真机高风险验收；真实验收记录仍对应提交 `dccd217` 的 `scene.4` 候选。
+
 ## 0.1.0-scene.4 — 2026-12-19（未发布候选）
 
 ### Security

@@ -1,7 +1,7 @@
 {
   "name": "dsh-mcp-scenes",
   "description": "DSH host plugin for capability management and per-session MCP tool scenes: least-privilege tool visibility with fresh human approval for high-risk browser actions.",
-  "version": "0.1.0-scene.4",
+  "version": "0.1.0-scene.5",
   "publishConfig": {
     "access": "public",
     "tag": "next"
