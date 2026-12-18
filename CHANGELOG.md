@@ -1,13 +1,13 @@
 # Changelog
 
-> 本地实验 fork `dsh-mcp-scenes` 的变更记在最上方（均未发布）。下方保留基线 `dsh-skill-mcp-manager@1.3.0` 及更早的上游发布历史，便于追溯。
+> 实验性 fork `dsh-mcp-scenes` 的变更记在最上方，按预发布版本记录。下方保留基线 `dsh-skill-mcp-manager@1.3.0` 及更早的上游发布历史，便于追溯。
 
 ## 0.1.0-scene.3 — 2026-12-18
 
 - 修复 bundle 安装后被 DSH Desktop 启动时仍按默认 `web` 做 `reconcile` 的 profile 定位缺陷：`Config.profile` 默认改为空（自动检测），显式配置仍优先；`--profile <name>` / `--profile=<name>` 保留 CLI 支持，并识别 DSH Desktop 宿主实际传入的 `<DSH_HOME>/profiles/<name>` 位置参数。位置参数只接受 `profiles` 根目录的直接子目录，嵌套路径、越界路径和普通参数不会被误认；全部无法识别时保持 `web` 回退。由此启动时的 `reconcile`、日志、`prepare-uninstall` 与启动审计哨兵都作用于真实所在 profile。
 - 新增 `test/scene-profile-smoke.mjs`（20 checks）：覆盖 schema 默认值、显式优先、两种 `--profile` 写法、Electron 位置参数、拒绝嵌套/越界/非路径参数、缺省回退，以及用 loader 同形校验后的 config 驱动真实 `apply()`，确认只整理隔离的 `desktop` 补丁并接管其中的原生行、`web` 补丁逐字节不变。
-- 本地验证（Windows，Node `v24.22.3`）：语法检查通过；上游 1.3.0 基线 16/16；场景测试 `scene-smoke` 19 checks、`scene-policy-smoke` 14 checks、`scene-pagination-smoke` 7 checks、`scene-profile-smoke` 20 checks 全部通过。记录见 `D:\ai\mcp-scenes-lab\validation\scene3-2026-12-18\summary.json`。
-- 本轮对正式 `desktop` profile 做本地 `file:` tgz 的 `scene.2 → scene.3` 切换与重启核验；仍然只在本地，未发布 npm/GitHub、未推送远端。本轮未重做真实 LLM 自主选择或高风险工具逐项审批实弹。
+- 本地验证（Windows，Node `v24.22.3`）：语法检查通过；上游 1.3.0 基线 16/16；场景测试 `scene-smoke` 19 checks、`scene-policy-smoke` 14 checks、`scene-pagination-smoke` 7 checks、`scene-profile-smoke` 20 checks 全部通过。该版本的摘要见 [`scene.3` 切换记录](https://github.com/shilei-ray/dsh-mcp-scenes/blob/main/docs/专题/scene.3-desktop-switch-2026-12-18.md)。
+- 发布前在开发者的正式 `desktop` profile 做本地 `file:` tgz 的 `scene.2 → scene.3` 切换与重启核验：启动日志显示就绪于真实 `desktop`，`web` 补丁未变、`desktop` 补丁完成接管，DSH 界面可见 `/mcp-scene`。本轮未重做真实 LLM 自主选择或高风险工具逐项审批实弹。
 
 ## 0.1.0-scene.2 — 2026-12-18
 
@@ -16,18 +16,18 @@
 - `ensureEager` 改为先登记本次 disposer 集合再逐个注册；任一工具注册失败时立即释放本次已登记的原生工具并清除映射，不再留下半套新场景工具。`switchScene` 可据此恢复旧场景。
 - `mcp_load` 分页硬切超长单行时若切点落在 UTF-16 代理对中间，回退 1 个码元，避免把非 BMP 字符拆成孤立代理项；9000 字符页长、游标偏移与页脚格式不变。
 - `/mcp-scene` 状态切换提示、无效参数错误与命令描述里的可选场景名改为从配置动态生成；默认配置下仍显示 `browse`/`debug`/`advanced`。
-- 追加隔离 DSH `0.3.0-rc.4` + 真实 Playwright + 本地脚本模型的真机复跑：默认 browse；`/mcp-scene debug/advanced/browse` 切换成功；三档可见工具 14/18/25；browse 全文 10,372 字符分两页（返回 8,497 / 2,049），debug 18 工具全文 14,034 字符分两页（8,639 / 5,569），advanced 25 工具全文 18,309 字符分三页（8,811 / 8,450 / 1,401），逐页拼回与页脚总长一致且 debug/advanced 全文与 `scene.1` 证据逐字一致，越界 cursor 返回错误。进程级观测确认 `peek` 续读不重启真实 Playwright MCP 子进程，而 fresh `mcp_load` 会替换它。仍是隔离环境、脚本模型，未重做六个高风险工具审批实弹，未发布、未切换正式 desktop profile。详见 `docs/专题/scene.2-rc.4-real-rerun-2026-12-18.md`；上游基线验证见 `docs/专题/scene-1.3.0-baseline-validation.md`。
+- 追加隔离 DSH `0.3.0-rc.4` + 真实 Playwright + 本地脚本模型的真机复跑：默认 browse；`/mcp-scene debug/advanced/browse` 切换成功；三档可见工具 14/18/25；browse 全文 10,372 字符分两页（返回 8,497 / 2,049），debug 18 工具全文 14,034 字符分两页（8,639 / 5,569），advanced 25 工具全文 18,309 字符分三页（8,811 / 8,450 / 1,401），逐页拼回与页脚总长一致且 debug/advanced 全文与 `scene.1` 证据逐字一致，越界 cursor 返回错误。进程级观测确认 `peek` 续读不重启真实 Playwright MCP 子进程，而 fresh `mcp_load` 会替换它。仍是隔离环境、脚本模型，未重做六个高风险工具审批实弹；该版本当时未切换正式 desktop profile。详见 [`scene.2` 真机复跑记录](https://github.com/shilei-ray/dsh-mcp-scenes/blob/main/docs/专题/scene.2-rc.4-real-rerun-2026-12-18.md)；[上游基线验证](https://github.com/shilei-ray/dsh-mcp-scenes/blob/main/docs/专题/scene-1.3.0-baseline-validation.md)。
 
 ## 0.1.0-scene.1 — 2026-12-18
 
 - 修复隔离真机验收发现的 `mcp_load` 截断：对场景过滤后的完整定义按字符分页，每页不超过 9,000 字符；提供 `cursor` 续读，续读不重连、不重载，也保住了 JSON 定义中间不会硬切在宿主 12,000 字符封顶处。
 - 新增大目录夹具回归（单页 8773/8637/6566 字符，三页无损拼回 23,617 字符、25 个工具）；`scene-smoke.mjs` 19 项通过。
-- 修复后隔离 DSH `0.3.0-rc.4` 真机复验通过：debug 18 个工具、14,034 字符，分为 8,639 / 5,569 字符两页；advanced 25 个工具、18,309 字符，分为 8,811 / 8,450 / 1,401 字符三页；按序拼接的总长与页脚声明一致，越界 cursor 被拒绝。只在独立 DSH home 验证；未发布、未切正式环境。
+- 修复后隔离 DSH `0.3.0-rc.4` 真机复验通过：debug 18 个工具、14,034 字符，分为 8,639 / 5,569 字符两页；advanced 25 个工具、18,309 字符，分为 8,811 / 8,450 / 1,401 字符三页；按序拼接的总长与页脚声明一致，越界 cursor 被拒绝。该版本当时只在独立 DSH home 验证。
 - `0.1.0-scene.0` 的“尚未在真实 DSH 验证”已由隔离 rc.4 验收补充；旧的截断问题及修复后证据均保留在验收记录和交付说明中。
 
 ## 0.1.0-scene.0 — 2026-12-18
 
-- 基于 `dsh-skill-mcp-manager@1.3.0` 建本地包 `dsh-mcp-scenes`，未发布、未安装。
+- 基于 `dsh-skill-mcp-manager@1.3.0` 建包 `dsh-mcp-scenes`（当时未发布、未安装）。
 - 为每个 DSH agent/session 增加默认 `browse` 的可切换 MCP 场景，内置 `browse`（14）、`debug`（18）、`advanced`（25）三档；统计以测试夹具 25 个 Playwright 工具名为准。
 - `mcp_load` 清单、模型目录、eager 注册集合按当前场景过滤；`mcp_call` 与 eager 原生执行前再验权限，`advanced` 六个高风险 Playwright 名称逐次要求 `allowed-once`。
 - 新增用户命令 `/mcp-scene`，只切当前会话；支持 `<dataDir>/scenes.json` 自定义。

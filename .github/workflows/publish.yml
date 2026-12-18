@@ -1,4 +1,4 @@
-name: Publish npm package
+name: Verify and publish to npm
 
 on:
   push:
@@ -27,16 +27,16 @@ jobs:
 
       - name: Check syntax
         run: |
-          node --check lib/index.js
-          node --check lib/mcp-result.js
-          node --check lib/stdio-transport.js
-          node --check lib/child-env.js
-          node --check lib/skill.js
-          node --check lib/ui.js
-          node --check client/client.js
+          for f in lib/*.js client/client.js test/*.mjs test/helpers/*.mjs; do
+            node --check "$f"
+          done
 
       - name: Run tests
         run: |
+          node test/scene-smoke.mjs
+          node test/scene-policy-smoke.mjs
+          node test/scene-pagination-smoke.mjs
+          node test/scene-profile-smoke.mjs
           node test/smoke.mjs
           node test/schema-check.mjs
           node test/skill-smoke.mjs
@@ -55,4 +55,10 @@ jobs:
           node test/stdio-transport-smoke.mjs
 
       - name: Publish
-        run: npm publish --provenance --access public
+        run: |
+          VERSION="${GITHUB_REF_NAME#v}"
+          if npm view "dsh-mcp-scenes@${VERSION}" version >/dev/null 2>&1; then
+            echo "dsh-mcp-scenes@${VERSION} is already published; skipping this tag push."
+            exit 0
+          fi
+          npm publish --provenance --access public --tag next

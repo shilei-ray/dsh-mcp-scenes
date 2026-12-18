@@ -1,6 +1,6 @@
 # AGENTS — dsh-skill-mcp-manager 开发维护指南
 
-> **本地场景实验分支（2026-12-18）**：本副本已改名 `dsh-mcp-scenes@0.1.0-scene.3`，只做成 MCP 场景实验；下述发布到 GitHub/npm、推送远端等流程**不适用于这次实验，且未执行**。新增的默认策略、会话状态、审批边界见 `README.scenes.md` 与 `docs/DESIGN.scenes.zh.md`；四层隔离行为测试是 `node test/scene-smoke.mjs`（19）、`node test/scene-policy-smoke.mjs`（14）、`node test/scene-pagination-smoke.mjs`（7）、`node test/scene-profile-smoke.mjs`（20，mock 宿主 + 本地 stdio 夹具）。上游 1.3.0 发布基线 16 项已恢复并实测 16/16 通过，记录见 `docs/专题/scene-1.3.0-baseline-validation.md`。`scene.1` 隔离 rc.4 验收见 `D:\ai\mcp-scenes-lab\real-trial\VALIDATION-2026-12-18.md`；`scene.2` 隔离 rc.4 真实 Playwright 复跑见 `docs/专题/scene.2-rc.4-real-rerun-2026-12-18.md`。`scene.2` 装入正式 `desktop` 暴露的「Desktop bundle 启动时按默认 `web` reconcile」缺陷由 `scene.3` 修复：`Config.profile` 默认空、显式优先，支持 `--profile`/`--profile=` 与 Electron 的 `<DSH_HOME>/profiles/<name>` 位置参数，回退 `web`。本轮本地 `file:` 正式切换与重启核验见 `docs/专题/scene.3-desktop-switch-2026-12-18.md`；未发布、未推送远端，也未重做高风险审批实弹。`mcp_load` 将场景过滤后的定义按 9,000 字符分页，页脚 `cursor` 续读不重载，硬切时保护 UTF-16 代理对。
+> **公开场景实验分支（2026-12-18）**：`dsh-mcp-scenes@0.1.0-scene.3`，基于 `dsh-skill-mcp-manager@1.3.0`。本仓库是 `github.com/shilei-ray/dsh-mcp-scenes`（公开 fork），npm 包名 `dsh-mcp-scenes`，预发布走 `next` 标签；下文面向上游 `dsh-skill-mcp-manager` 的发布流程仅说明 fork 后的同步与发版约定，**不得向上游仓库推送或发布上游包名**。两个插件注册同名 `mcp_*` 工具且接管同一批配置，不能并行启用。新增的默认策略、会话状态、审批边界见 `README.scenes.md` 与 `docs/DESIGN.scenes.zh.md`；四层隔离行为测试是 `node test/scene-smoke.mjs`（19）、`node test/scene-policy-smoke.mjs`（14）、`node test/scene-pagination-smoke.mjs`（7）、`node test/scene-profile-smoke.mjs`（20，mock 宿主 + 本地 stdio 夹具）。上游 1.3.0 发布基线 16 项已恢复并实测 16/16 通过，记录见 `docs/专题/scene-1.3.0-baseline-validation.md`。`scene.1` 的隔离 rc.4 验收摘要在 `README.scenes.md` 与 `docs/专题/scene.2-rc.4-real-rerun-2026-12-18.md` 中复述；`scene.2` 隔离 rc.4 真实 Playwright 复跑见 `docs/专题/scene.2-rc.4-real-rerun-2026-12-18.md`。`scene.2` 装入正式 `desktop` 暴露的「Desktop bundle 启动时按默认 `web` reconcile」缺陷由 `scene.3` 修复：`Config.profile` 默认空、显式优先，支持 `--profile`/`--profile=` 与 Electron 的 `<DSH_HOME>/profiles/<name>` 位置参数，回退 `web`。`scene.3` 本地 `file:` 正式切换与重启核验见 `docs/专题/scene.3-desktop-switch-2026-12-18.md`；真实 LLM 自主选择和六个高风险工具逐个实弹仍未重做。`mcp_load` 将场景过滤后的定义按 9,000 字符分页，页脚 `cursor` 续读不重载，硬切时保护 UTF-16 代理对。
 
 面向未来 AI / 人类开发者。改代码前先读这份文件 + `docs/DESIGN.zh.md`（程序架构）+ `docs/HANDOFF.md`（交接）+ `IDEAS.md`（未实现想法）。
 
@@ -23,7 +23,7 @@ lib/ui.js       HTTP 路由 + /skills /mcp 命令 + 跨平台 open/trash + 密�
 lib/session-audit.js 历史会话审核（一次性，只读）：切帧 + 逐帧解码检出旧版 source，唯一写入是插件自己的 session-audit.json
 client/client.js 浏览器端（__ModuleLoader__.load 单文件 bundle，纯 JS React）
 tools/repair-legacy-sessions.mjs 历史会话的一次性修复脚本：仓库里只此一份，issue #2 指向它；**不随 npm 包发布**（.npmignore 排除），只能从 GitHub 取
-test/*.mjs      单元/冒烟测试（发布基线见下方显式清单；e2e-playwright.mjs 需真实运行时，不属于发布基线；fork 另有 scene-smoke / scene-policy-smoke / scene-pagination-smoke，辅助在 test/helpers/）
+test/*.mjs      单元/冒烟测试（发布基线见下方显式清单；e2e-playwright.mjs 需真实运行时，不属于发布基线；fork 另有 scene-smoke / scene-policy-smoke / scene-pagination-smoke / scene-profile-smoke，辅助在 test/helpers/）
 IDEAS.md        未实现想法
 CHANGELOG.md    已实现变更日志（最新在最上）
 docs/           程序架构（DESIGN.zh.md、fork 的 DESIGN.scenes.zh.md）、交接（HANDOFF.md）、截图；专题见 docs/专题/（含基线验证 scene-1.3.0-baseline-validation.md；已实现：安全与正确性改动-2026-09-24；已归档：按会话隔离MCP实例-2026-08-31-已归档）
@@ -124,33 +124,32 @@ node test/scene-policy-smoke.mjs   # 自定义策略/旧快照与旧 schema 绕�
 node test/scene-pagination-smoke.mjs # mcp_load 分页、续读不重载、非法 cursor、UTF-16 代理对（7 checks）
 node test/scene-profile-smoke.mjs  # profile 定位：schema 默认自动、flag/位置参数/拒绝/回退、隔离 apply 只动目标 profile（20 checks）
 
-# 装进 desktop profile —— 单源切换约定（2026-11-09 起）：同一时间只装一种形态，日常 npm 托管（商店版），开发时临时切 link:、开发完切回，切换后重启 DSH
+# 装进目标 profile（web / desktop 按需选择）—— 单源切换约定：同一时间只装一种形态，日常 npm 托管，开发时临时切 link:、开发完切回，切换后重启 DSH
 # 日常默认 npm 托管的理由：宿主内核升级后本机行为 = 普通用户行为，插件挂了才需要修补代码
 # 切换优先走 DSH 插件管理器；shell 里的 pnpm 版本较旧（store v10），直接 add 会与 profile 的 store v11 冲突被拒
 # link: 形态教训（2026-11-09）：仓库 node_modules 里锁死的旧版 dev 依赖副本会在宿主内核升级后劈叉——dsh-tools@0.1.0-rc.6 向新 dsh-llm 要已删除的 CallId 导致插件无法加载；因此仓库内 @deepseek-ai/dsh-* 按当前宿主内核精确 pin，宿主升级后需同步更新
-cd ~/.dsh/profiles/desktop
-pnpm add "dsh-skill-mcp-manager@<精确版本>"           # 托管模式（市场同款形态，日常默认）
-pnpm add "link:D:/Github/dsh-skill-mcp-manager"      # link: 开发模式（改源码后重启 DSH 即生效）
+cd ~/.dsh/profiles/<目标profile>
+pnpm add "dsh-mcp-scenes@<精确版本>"                  # 托管模式（日常发布形态）
+pnpm add "link:<本仓库绝对路径>"                       # link: 开发模式（改源码后重启 DSH 即生效）
 # 每次切换后用 node_modules 里 package.json 的版本 + LinkType（Junction 即 link:）核对实际形态
 # 然后重启 DSH
 ```
 
-## 发布（GitHub ↔ npm 必须同步，同等重要）
+## 发布（fork 的 GitHub ↔ npm 必须同步）
 
-**每次发新版，GitHub 发布和 npm `publish` 都要一起做，缺一不可、同等重要。** 不要只推 GitHub 而漏发 npm，也不要只发 npm 而不同步 GitHub。
+以下流程只针对 `shilei-ray/dsh-mcp-scenes` 与 npm 包 `dsh-mcp-scenes`，**不要操作上游 `alone-tree/dsh-skill-mcp-manager`**。
 
-- **版本号必须一致**：`package.json` 的 `version` 与 Git tag 必须相同（如 `1.0.1` / `v1.0.1`）；npm 同一版本号**不能重复发布**。
-- **为什么 npm 不能漏**：市场（`dsh-market`，包括 DSH Desktop）从 npm registry 安装，且**托管安装只认“已发布且版本号精确”的包**——只更新 GitHub、npm 不发，用户既装不了新品也更不了级。
-- **发布认证**：npm 包已配置 GitHub Actions Trusted Publisher（OIDC），对应仓库 `alone-tree/dsh-skill-mcp-manager` 和 `.github/workflows/publish.yml`；不依赖某台电脑的 npm 登录、Token 或 OTP。npm 包页面的 Trusted Publisher 必须允许 `npm publish`。
-- **自动发布工作流**：`.github/workflows/publish.yml` 在推送 `v*.*.*` tag 时自动运行语法检查、发布基线测试，并执行 `npm publish --provenance --access public`。发布基线是上方显式列出的测试，不要用 `node test/*.mjs`（其中 `e2e-playwright.mjs` 需要真实运行时）。
+- **版本号必须一致**：`package.json` 的 `version` 与 Git tag 相同（如 `0.1.0-scene.3` / `v0.1.0-scene.3`）；npm 同一版本号**不能重复发布**。预发布使用 npm dist-tag `next`，稳定版才发 `latest`。
+- **为什么 npm 不能漏**：DSH 市场与托管安装从 npm registry 取包，并要求已发布且版本号精确；只更新 GitHub 而不发 npm，用户装不到。
+- **发布认证**：npm 包建好后，在 npmjs.com 的 `dsh-mcp-scenes` 包设置里配置 Trusted Publisher（GitHub 仓库 `shilei-ray/dsh-mcp-scenes`，工作流文件名 `publish.yml`）。首次发布可由维护者本地登录后执行 `pnpm publish --access public --tag next`（本地首发的这一版不带 provenance）；**不要把 token 写进仓库或交给第三方**。
+- **自动发布工作流**：`.github/workflows/publish.yml` 在推送 `v*.*.*` tag 时运行语法检查、场景回归和上游 16 项基线；若该版本尚未发布，再执行 `npm publish --provenance --access public --tag next`。已由维护者本地首发的版本，tag 工作流会验证通过后跳过发布，便于复用 tag/重跑而不报版本冲突。测试必须显式列出，不要用 `node test/*.mjs`（`e2e-playwright.mjs` 需要真实运行时，不纳入）。
 - **流程（每次发版）**：
-  1. 修改 `package.json` 的 `version`（bump）和 `CHANGELOG.md`
-  2. 按上方显式清单运行语法检查和发布基线测试
-  3. 提交并推送 `main`
-  4. 创建并推送同名 tag（如 `git tag v1.0.1 && git push origin v1.0.1`）
-  5. 等待 GitHub Actions 成功，并确认 `https://registry.npmjs.org/<name>/latest` 返回该精确版本
-- **跨电脑发布**：发布由 GitHub Actions 执行，不绑定当前电脑；任何有仓库推送权限的电脑，或 GitHub 网页创建带新 tag 的 Release，都可以触发。当前工作流监听 tag push，复用已有 tag 不会重新发布。
-- **发布成功后市场才能安装/更新**；否则报 `DSH Desktop managed installation requires an npm package with an exact published version`。
+  1. 修改 `package.json` 的 `version` 与 `CHANGELOG.md`
+  2. 运行语法检查、上游 16 项基线和四个场景回归
+  3. 提交并推送 `main`（`git push origin main`）
+  4. 创建并推送同名 tag（`git tag vX.Y.Z && git push origin vX.Y.Z`）
+  5. 等待 GitHub Actions 成功，并确认 `https://registry.npmjs.org/dsh-mcp-scenes` 返回该精确版本，`dist-tags` 指向正确通道
+- **不要混淆**：上游 `alone-tree/dsh-skill-mcp-manager` 的 Trusted Publisher、npm 包与远端仓库与本 fork 无关；本仓库的 `upstream` remote 仅用于只读对照。
 
 ## 常见坑
 

@@ -24,7 +24,7 @@
 - 这是执行准入和工具可见性控制，不是历史擦除、浏览器沙箱、数据防泄漏或对恶意插件的隔离。模型已经看过的工具说明仍在对话历史里。
 - `browse` 的点击、输入等会产生真实外部副作用，不等于只读。`advanced` 默认允许 `*`，所以其他 MCP 服务器也可在那里出现；默认只对六个 Playwright 高风险名称逐次确认。
 - `on-demand` 已加载的连接不因场景切换断开；服务器仍可能已运行。工具发现快照属于会话连接，不是每个场景各起一个进程。
-- 默认名单绑定 `playwright` 的现有 25 个工具名；真实上游若改名/增删工具，需重看 `scenes.json`。行为测试用本地夹具；真实 DSH rc.4 + 真 Playwright 已做隔离验收，见 `D:\ai\mcp-scenes-lab\real-trial\VALIDATION-2026-12-18.md`。`scene.2` 装入正式 `desktop` 暴露出的 profile 定位缺陷由 `scene.3` 修复，正式切换与重启核验记录见 [`专题/scene.3-desktop-switch-2026-12-18.md`](专题/scene.3-desktop-switch-2026-12-18.md)。未做真实 LLM 自主决策测试；高风险审批本轮未重做。
+- 默认名单绑定 `playwright` 的现有 25 个工具名；真实上游若改名/增删工具，需重看 `scenes.json`。行为测试用本地夹具；真实 DSH `0.3.0-rc.4` + 真 Playwright 的隔离验收见 [`scene.2` 真机复跑记录](https://github.com/shilei-ray/dsh-mcp-scenes/blob/main/docs/专题/scene.2-rc.4-real-rerun-2026-12-18.md) 与 [`scene.3` 切换记录](https://github.com/shilei-ray/dsh-mcp-scenes/blob/main/docs/专题/scene.3-desktop-switch-2026-12-18.md)。`scene.2` 装入正式 `desktop` 暴露出的 profile 定位缺陷由 `scene.3` 修复。未做真实 LLM 自主决策测试；高风险工具逐个实弹仍未重做。
 - 无场景图形管理 UI；控制入口只有 `/mcp-scene` 命令与启动时读取的 `scenes.json`。自定义场景名会出现在状态提示、错误和命令描述中；策略文件和可用工具集变化仍需重载/重启。
 
 ## 隔离测试桩
