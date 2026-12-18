@@ -14,6 +14,7 @@ export const ALL_TOOLS_SCENE = {
       description: "Upstream baseline fixture",
       allow: ["*"],
       confirm: [],
+      allowModelRegistration: true,
     },
   },
 };

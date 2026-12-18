@@ -1,6 +1,6 @@
 # DSH Skill & MCP 管理插件 — 设计文档
 
-> **本地实验 fork 说明**：本文件是继承的上游 `dsh-skill-mcp-manager@1.3.0` 完整架构设计；本地 MCP 场景实验的新增策略、数据、测试与边界见 [`DESIGN.scenes.zh.md`](DESIGN.scenes.zh.md) 与 [`README.scenes.md`](../README.scenes.md)。上游正文中关于发布与真实 `desktop` profile 的流程不适用于本实验。
+> **公开场景分支说明**：本文件是继承的上游 `dsh-skill-mcp-manager@1.3.0` 完整架构设计；本 fork 的 MCP 场景策略、数据、测试与边界见 [`DESIGN.scenes.zh.md`](DESIGN.scenes.zh.md) 与 [`README.scenes.md`](../README.scenes.md)。发布流程与包名以 [`AGENTS.md`](../AGENTS.md) 和 `README.md` 为准，上游正文中关于发布与真实 `desktop` profile 的流程不适用于本 fork。
 
 > 版本：v1.0（讨论稿，全量整合）
 > 已定决策：

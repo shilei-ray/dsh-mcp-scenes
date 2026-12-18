@@ -17,42 +17,33 @@ jobs:
       - name: Checkout
         uses: actions/checkout@v4
 
+      - name: Setup pnpm
+        uses: pnpm/action-setup@v4
+        with:
+          version: 11.28.5
+          run_install: false
+
       - name: Setup Node
         uses: actions/setup-node@v4
         with:
           node-version: 24
+          cache: pnpm
+          cache-dependency-path: pnpm-lock.yaml
 
       - name: Install dependencies
-        run: npm install --ignore-scripts
+        run: pnpm install --frozen-lockfile
 
-      - name: Check syntax
+      - name: Check tag matches package version
         run: |
-          for f in lib/*.js client/client.js test/*.mjs test/helpers/*.mjs; do
-            node --check "$f"
-          done
+          VERSION="${GITHUB_REF_NAME#v}"
+          PKG_VERSION="$(node -p "require('./package.json').version")"
+          if [ "$VERSION" != "$PKG_VERSION" ]; then
+            echo "Tag v${VERSION} does not match package.json version ${PKG_VERSION}; refusing to test or publish."
+            exit 1
+          fi
 
-      - name: Run tests
-        run: |
-          node test/scene-smoke.mjs
-          node test/scene-policy-smoke.mjs
-          node test/scene-pagination-smoke.mjs
-          node test/scene-profile-smoke.mjs
-          node test/smoke.mjs
-          node test/schema-check.mjs
-          node test/skill-smoke.mjs
-          node test/watcher-smoke.mjs
-          node test/import-smoke.mjs
-          node test/ui-smoke.mjs
-          node test/frontmatter-smoke.mjs
-          node test/catalog-smoke.mjs
-          node test/tool-disable-smoke.mjs
-          node test/session-isolate-smoke.mjs
-          node test/mcp-call-guard-smoke.mjs
-          node test/mcp-result-smoke.mjs
-          node test/mcp-load-schema-smoke.mjs
-          node test/session-audit-smoke.mjs
-          node test/security-smoke.mjs
-          node test/stdio-transport-smoke.mjs
+      - name: Verify
+        run: pnpm test
 
       - name: Publish
         run: |

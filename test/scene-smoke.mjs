@@ -1,7 +1,7 @@
 // Isolated behavioral smoke test for local per-conversation MCP scenes.
 // DSH_HOME, registry, logs and subprocess state all live under the workspace.
 import assert from "node:assert/strict";
-import { mkdirSync, rmSync } from "node:fs";
+import { mkdirSync, rmSync, writeFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { fileURLToPath, pathToFileURL } from "node:url";
 
@@ -14,6 +14,44 @@ const dataDir = join(tmp, "data");
 mkdirSync(dshHome, { recursive: true });
 mkdirSync(dataDir, { recursive: true });
 process.env.DSH_HOME = dshHome;
+
+// This end-to-end fixture registers and upgrades servers through the model
+// tool, so opt in explicitly. The built-in default (registration disabled)
+// is covered by scene-policy-smoke; the scene allow/confirm lists here stay
+// identical to the built-ins so the counts below still exercise that policy.
+const PLAYWRIGHT_NAMES = [
+  "browser_close", "browser_resize", "browser_click", "browser_console_messages",
+  "browser_drag", "browser_drop", "browser_emulate_media", "browser_evaluate",
+  "browser_file_upload", "browser_find", "browser_fill_form", "browser_handle_dialog",
+  "browser_hover", "browser_navigate", "browser_navigate_back", "browser_network_request",
+  "browser_network_requests", "browser_press_key", "browser_run_code_unsafe",
+  "browser_select_option", "browser_snapshot", "browser_take_screenshot", "browser_tabs",
+  "browser_type", "browser_wait_for",
+];
+const BROWSE_NAMES = [
+  "browser_navigate", "browser_navigate_back", "browser_snapshot", "browser_find",
+  "browser_click", "browser_type", "browser_fill_form", "browser_press_key",
+  "browser_hover", "browser_select_option", "browser_wait_for", "browser_tabs",
+  "browser_take_screenshot", "browser_resize",
+];
+const DEBUG_TOOLS = [
+  ...BROWSE_NAMES,
+  "browser_console_messages", "browser_network_requests",
+  "browser_network_request", "browser_emulate_media",
+];
+const RISKY_TOOLS = [
+  "browser_evaluate", "browser_run_code_unsafe", "browser_file_upload",
+  "browser_drop", "browser_drag", "browser_handle_dialog",
+];
+const testScenes = {
+  defaultScene: "browse",
+  scenes: {
+    browse: { label: "基础浏览", description: "测试夹具显式允许模型注册", allow: BROWSE_NAMES.map((name) => `playwright/${name}`), confirm: [], allowModelRegistration: true },
+    debug: { label: "网页调试", description: "测试夹具显式允许模型注册", allow: DEBUG_TOOLS.map((name) => `playwright/${name}`), confirm: [], allowModelRegistration: true },
+    advanced: { label: "高级操作", description: "测试夹具显式允许模型注册", allow: [...PLAYWRIGHT_NAMES.map((name) => `playwright/${name}`), "large-catalog/*"], confirm: RISKY_TOOLS.map((name) => `playwright/${name}`), allowModelRegistration: true },
+  },
+};
+writeFileSync(join(dataDir, "scenes.json"), JSON.stringify(testScenes), "utf8");
 
 const mod = await import(pathToFileURL(join(root, "lib", "index.js")).href);
 const apply = mod.default ?? mod.apply;

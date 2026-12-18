@@ -5,7 +5,6 @@ node_modules/
 dist/
 .test-*/
 .playwright-mcp/
-pnpm-lock.yaml
 test/patch.yml
 *.tgz
 .codegraph/

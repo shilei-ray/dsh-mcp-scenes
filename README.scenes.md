@@ -1,64 +1,51 @@
-# dsh-mcp-scenes — DSH MCP 场景实验
+# dsh-mcp-scenes：场景策略、管理边界与验证记录
 
-这是一个**公开的实验性 fork**（基线 [`dsh-skill-mcp-manager@1.3.0`](https://www.npmjs.com/package/dsh-skill-mcp-manager/v/1.3.0)），GitHub 仓库：[`shilei-ray/dsh-mcp-scenes`](https://github.com/shilei-ray/dsh-mcp-scenes)，npm 包名：`dsh-mcp-scenes`。它把 MCP 工具按用途分成场景，由用户通过 `/mcp-scene` 为**当前对话**切换，默认只开放网页阅读与基础交互。
+本文是 [README.md](README.md) 的深入说明：场景如何判定、哪些地方会拦截、如何自定义，以及哪些结论经过验证、哪些还没有。项目当前仓库版本为 `0.1.0-scene.4`（预发布 `next` 轨道候选，未发布）；已发布历史版本见 npm。
 
-> 状态：`0.1.0-scene.3` 是首个公开的**早期实验版（预发布）**，npm 走 `next` 标签。它修复了 bundle 安装后被 DSH Desktop 启动时仍按默认 `web` 执行 `reconcile` 的 profile 定位缺陷：`Config.profile` 默认改用自动检测（显式配置优先，其次 `--profile` / `--profile=<name>`，再识别 Electron 传入的 `<DSH_HOME>/profiles/<name>` 位置参数，最终回退 `web`）。发布前已在 Windows（Node `v24.22.3`）通过语法检查、上游 1.3.0 发布基线（16 项）以及四组场景回归共 60 个 checks。`scene.2` 在独立 DSH `0.3.0-rc.4` + 真实 Playwright + 本地脚本模型上复跑（browse/debug/advanced 的 14/18/25 个工具、分页无损还原、越界 cursor、`peek` 不重启等），见 [`scene.2` 真机复跑记录](https://github.com/shilei-ray/dsh-mcp-scenes/blob/main/docs/专题/scene.2-rc.4-real-rerun-2026-12-18.md)；`scene.3` 的本地 `file:` 切换与重启核验见 [`scene.3` 切换记录](https://github.com/shilei-ray/dsh-mcp-scenes/blob/main/docs/专题/scene.3-desktop-switch-2026-12-18.md)。**这是早期实验版，以下边界尚未验证：真实 LLM 自主选择工具（真机复跑用的是本地脚本模型）；六个高风险工具逐个实弹验收；完整管理 UI；升级、卸载、回滚。不要把它当成生产级发布或生产级安全边界。**
+## 设计目标
 
-## 安装
+MCP 能给模型很强的能力，但“能看见工具名”不应等于“默认随时可执行”。本插件不重写浏览器工具，也不替换宿主审批，而是在原有能力库上增加一层**模型工具面的策略边界**：
 
-npm 包：`dsh-mcp-scenes@0.1.0-scene.3`（预发布通道 `next`）。在 DSH `0.3.0-rc.4` 上验证；其他宿主版本需要自行验证。
+1. 模型在当前场景只能看见被 `allow` 的工具；
+2. 目录、桥调用、eager 原生工具在各自边界再次执行同一套检查；
+3. 切场景是用户输入斜杠命令的动作，模型没有切换工具；
+4. 高风险工具逐次确认，不复用本会话之前的同意；
+5. 场景未授权的服务器不会因为 `mcp_load` 被顺手启动；
+6. 默认禁止模型通过 `mcp_register` 改写 MCP 注册表，避免“先注册再调用”或篡改既有条目。
 
-在目标 DSH profile 目录安装精确版本并重启 DSH：
+## 默认场景
 
-```powershell
-pnpm add dsh-mcp-scenes@0.1.0-scene.3
-```
+规则按插件里的**本地服务器名** `playwright` 与服务器原始工具名匹配。
 
-包内 `cordis.patch.yml` 会以 id `mcp-scenes` 自动挂载插件。**不要与 `dsh-skill-mcp-manager` 同时启用**：两者都注册 `mcp_register` / `mcp_load` / `mcp_call` 并接管同一批 MCP 配置。若要从本地源码试用，可先在仓库根 `pnpm pack`，再在 profile 里安装生成的 tgz；升级或卸载前先备份 profile 的补丁与注册表。
+| 场景 | 可见工具（夹具共 25 个） | 内容 |
+|---|---:|---|
+| `browse` | 14 | 导航、前进后退、快照、查找、点击、输入、填表、按键、悬停、选项、等待、标签页、截图、调整尺寸 |
+| `debug` | 18 | `browse` 全部 + 控制台消息、网络请求列表/单条详情、媒体模拟 |
+| `advanced` | 25 | **仅已知的 Playwright 工具**（显式白名单）；不自动纳入其他 MCP 服务器，也不因上游新增工具而扩大 |
 
-## 为什么做这个实验
+六个默认逐次确认的高风险工具：`browser_evaluate`、`browser_run_code_unsafe`、`browser_file_upload`、`browser_drop`、`browser_drag`、`browser_handle_dialog`。每次调用都必须由宿主返回精确的 `allowed-once`；没有确认通道时默认拒绝。
 
-原来的 Playwright MCP 一次向模型展示约 25 个工具。模型即使只想看页面，也会看到任意脚本执行、上传、拖拽等高级能力。这里不是另造一套浏览器工具，而是在原插件已有的会话隔离、单工具禁用和内容目录上增加一层策略：
+别名：`basic` → `browse`，`full` → `advanced`。`/mcp-scene`、`/mcp-scene status`、`/mcp-scene list` 只读状态；切换只影响当前会话，新会话回到 `defaultScene`。
 
-- 模型在当前场景看不到未授权工具；
-- 即使模型从旧消息或自己拼出工具名，桥和 eager 原生工具调用前都会再次检查；
-- 切场景只能由用户在输入框输入斜杠命令完成，没有给模型“切换到高级场景”的工具；
-- `on-demand` 仍只在会话需要时连接；`eager` 按各会话的场景注册原生工具，切换时移除多余注册。
+## 强制执行点
 
-## 三个默认场景
+- **可见性与目录**：模型目录与 `mcp_load` 结果只列当前场景允许的工具；`mcp_load` 对分页内容按 9,000 字符分页，续读 `cursor` 不重载、硬切保护 UTF-16 代理对。
+- **调用边界**：`mcp_call` 在 `tools/call` 前再次判定；eager 原生工具的 `execute` 同样判定。旧快照或旧 schema 里残留的未授权工具名不能绕过。
+- **eager 注册**：按会话当前场景注册原生工具；切场景时增加或移除注册；注册中途失败会回滚，不留下半套工具。
+- **加载边界**：`mcp_load` 非 `peek` 时，在断开/连接前检查该服务器在当前场景是否有至少一个有权限的工具；没有则直接拒绝，不启动进程、不改状态。
+- **模型注册边界**：模型上下文里的 `mcp_register` 在保存、请求审批和试连之前检查场景 `allowModelRegistration`；默认 `false` 即拒绝。管理页调用与没有代理上下文的管理路径不受影响。显式开启后是对该场景的信任选择，不是默认权限。
+- **场景查找安全**：场景名与保留键（如 `__proto__`、`constructor`、`toString`）使用自有属性/`Map` 判定，不会被对象原型误导。
 
-规则只匹配插件里本地名称为 `playwright` 的 MCP 服务器及其原始工具名。
+### 这套边界不做什么
 
-| 场景 | 中文 | 可见数量（夹具共 25 个工具） | 内容 |
-|---|---|---:|---|
-| `browse` | 基础浏览 | 14 | 导航、前进后退、快照、查找、点击、输入、填表、按键、悬停、选项、等待、标签页、截图、调整尺寸。新对话默认。 |
-| `debug` | 网页调试 | 18 | 在 `browse` 基础上加控制台消息、网络请求列表/单条详情、媒体模拟。仍不含脚本执行、任意代码、文件上传、拖拽、对话框。 |
-| `advanced` | 高级操作 | 25 | `playwright` 的全部工具。`browser_evaluate`、`browser_run_code_unsafe`、`browser_file_upload`、`browser_drop`、`browser_drag`、`browser_handle_dialog` 每次调用都要人工当次确认。 |
+- 不抹掉模型已读过的历史消息与旧工具定义；它阻止的是未授权工具继续执行。
+- 不把 `browse` 变成只读沙箱：点击、输入、按键同样可以改变网页或外部状态。
+- 不替代宿主的沙箱、审批与权限系统；它是叠加的一层。
+- 不是操作系统级隔离，也不防御已取得宿主进程或本机账户权限的攻击者。详见 [SECURITY.md](SECURITY.md)。
 
-别名：`basic` → `browse`，`full` → `advanced`。`/mcp-scene`、`/mcp-scene status`、`/mcp-scene list` 只查看状态。
+## 自定义 `scenes.json`
 
-> 默认给 `advanced` 配的是 `allow: ["*"]`，因此高级场景也会看见其他 MCP 服务器的工具，且只有上面六个 Playwright 名称默认逐次确认。其他服务器请在自己的 `scenes.json` 里明确配置白名单/确认名单。`browse` 与 `debug` 不匹配的服务器默认完全不可见。
-
-## 怎么用
-
-在已启用这个 fork 的 DSH 对话里：
-
-```text
-/mcp-scene
-/mcp-scene debug
-/mcp-scene browse
-/mcp-scene advanced
-```
-
-切换只影响当前对话，新对话回到 `defaultScene`。`eager` 工具在切换后立即重新登记；`on-demand` 已加载的连接不因切换断开，但旧场景不允许的调用会被拒绝，下一次 `mcp_load` 或模型目录会显示新场景授权的工具清单。
-
-**边界**：切换不会抹掉模型已经看过的历史消息或工具定义。它阻止的是未授权工具继续执行，不是历史内容泄露防护。`browse` 的点击、输入、按键本身也能改变外部状态，仍应只在受控页面使用。高风险工具的“确认”只要求宿主返回精确的 `allowed-once`；没有确认通道时默认拒绝。非确认工具的宿主权限策略仍照常生效，本层不替代沙箱或审批。
-
-隔离行为测试分三层：`test/scene-smoke.mjs` 覆盖 on-demand 的 `mcp_load` 可见清单、分页续读与越界 cursor、模型目录、`mcp_call` 拒绝与逐次确认，也覆盖 eager 原生工具按会话注册、降级移除多余工具、两个 agent 各自保留场景；`test/scene-policy-smoke.mjs` 覆盖自定义 `scenes.json`、旧快照/旧 schema 绕过尝试、审批边界和 eager 注册失败回滚；`test/scene-pagination-smoke.mjs` 覆盖多页拼接、续读不重载、无效 cursor 和 UTF-16 代理对边界。另在隔离 DSH rc.4 真机实测了 `scene.1` 的分页、审批弹窗、真实 Playwright 和重启行为；不等同于真实 LLM 自主选择工具或所有高风险工具逐个实弹。
-
-## 自定义策略
-
-启动时读取数据目录的 `scenes.json`。数据目录仍由原插件 `dataDir` 配置决定；默认是 `~/.dsh/skill-mcp-manager`（受 `DSH_HOME` 影响）。没有该文件就使用代码内置默认值。示例：
+文件位置：`<dataDir>/scenes.json`，`dataDir` 默认 `~/.dsh/skill-mcp-manager`（受 `DSH_HOME` 影响）。只在插件启动时读取；改完重载或重启生效。无效文件记录警告并回退内置策略，不会让插件启动失败。
 
 ```json
 {
@@ -72,52 +59,98 @@ pnpm add dsh-mcp-scenes@0.1.0-scene.3
     },
     "debug": {
       "label": "网页调试",
-      "description": "加只读调试",
+      "description": "浏览加只读调试",
       "allow": ["playwright/*"],
       "confirm": []
+    },
+    "lab": {
+      "label": "受控实验",
+      "description": "显式允许指定服务器注册与调用，高风险逐次确认",
+      "allow": ["playwright/*", "local-docs/*"],
+      "confirm": ["playwright/browser_evaluate"],
+      "allowModelRegistration": true
     }
   }
 }
 ```
 
-- 场景名需匹配 `^[a-z][a-z0-9_-]{0,30}$`；至少一个场景；`defaultScene` 必须存在。
-- `allow` / `confirm` 支持精确 `服务器本地名/原始工具名`、`服务器本地名/*`、`*/*` 或 `*`。
-- 一个工具必须命中 `allow` 才可见/可调；命中 `confirm` 且被允许时，每次调用单独审批。
-- 未知工具默认拒绝。场景策略按真实发现的工具快照评估，所以服务器新增的高风险工具不会只因旧白名单就自动在 `browse` 暴露，除非它命中该场景的允许规则。
-- 文件只在插件启动时读取。改完要重载/重启才会生效；无效文件会记录警告并回退内置策略，不会让插件启动失败。
-- 自定义场景名会反映在 `/mcp-scene` 的状态提示、无效参数错误和命令描述中；命令只接受场景名或 `status`/`list`，仍没有图形管理界面。
+- 场景名：`^[a-z][a-z0-9_-]{0,30}$`；至少一个场景；`defaultScene` 必须存在。
+- `allow` / `confirm`：精确 `服务器本地名/原始工具名`、`服务器本地名/*`、`*/*` 或 `*`。
+- 工具必须命中 `allow` 才可见、可调；同时在 `confirm` 里时每次调用单独审批。未命中默认拒绝。
+- `allowModelRegistration`：布尔值，缺省 `false`；校验失败的文件不会被接受。
+- 自定义场景名会反映在 `/mcp-scene` 状态、无效参数错误与命令描述中；目前没有图形化场景编辑器。
+- 想要 `advanced` 兼容自定义服务器，必须在自己的 `scenes.json` 里显式写出；默认策略不再使用 `allow: ["*"]`。
 
-## 改了哪些地方
+## 能力库功能
 
-- `lib/index.js`：默认场景与匹配函数；每个会话的当前场景；eager 注册过滤、失败原子清理与调用前守卫；`mcp_load` 清单过滤和 9,000 字符分页/续读（硬切时不让代理对跨页）；`mcp_call` 调用前守卫；模型目录描述；`/mcp-scene` 命令（提示动态取自配置的场景名）；启动读取策略。
-- `package.json`：改名为实验包 `dsh-mcp-scenes@0.1.0-scene.3`，避免被误认为原 npm 包的新版本；声明本说明进打包清单。
-- `cordis.patch.yml`：bundle 自动挂载的本地插件名改为 `dsh-mcp-scenes`；示例配置同步。
-- `test/fake-playwright.mjs`：只用于测试的 MCP stdio 夹具，声明 25 个工具名；不启动浏览器，不联网。`test/helpers/scene-fixture.mjs` 是策略/分页测试用的可配置工具声明夹具。
-- `test/scene-smoke.mjs`：隔离冒烟，自建 mock 宿主；真实加载改后的原插件模块，通过真实 MCP SDK 连接本地夹具。`DSH_HOME`、注册表、日志全部写在仓库同级的 `mcp-scenes-lab/tmp` 临时目录，不接触真实 profile。
-- `test/scene-policy-smoke.mjs` 与 `test/scene-pagination-smoke.mjs`：场景策略边界和大目录/分页回归；`test/scene-profile-smoke.mjs`：profile 定位（schema 默认值、CLI flag、Electron 位置参数、路径拒绝、显式优先、回退 `web`）及隔离真实 `apply()` 只整理目标 profile；共用 `test/helpers/scene-harness.mjs`。
-- 上游 1.3.0 的 `lib/*`、`client/client.js`、测试、`tools/`、完整 `CHANGELOG.md` 与架构/交接文档已恢复到本仓库；7 个导入真实插件的上游测试为启用默认 `browse` 的 fork 显式加了测试专用 `scenes.json`/策略前置，不改生产默认策略，断言保持原样。上游其余测试未改动。
+本仓库保留了 `dsh-skill-mcp-manager@1.3.0` 的完整能力库：
 
-## 已验证与未验证
+- **MCP 三档**：`eager` 原生注册；`on-demand` 仅目录摘要、按需 `mcp_load`；`disabled` 不启用。
+- **会话级实例**：每个会话（含子代理）各自创建/销毁 stdio 子进程或 HTTP 连接；注册表、档位、黑名单、密钥、备注全局共享。eager 工具只注册到该会话的 `agent.ctx`。
+- **单工具禁用**：安全保证来自 eager `execute` 与 `mcp_call` 调用前的再次拒绝，不只是隐藏。
+- **结果投影**：eager 与 `mcp_call` 保留原始 `content` / `structuredContent`；图片按宿主准入，文本由宿主渲染器生成。
+- **stdio 超限优雅拒绝**：`ResilientStdioTransport` 对超限响应合成 JSON-RPC 错误并排空对齐流，避免整条连接报废；设置 `stdioMaxBufferSizeMb` 只在管理页改，作用于后续 `mcp_load`。
+- **Skill 管理**：递归扫描任意深度的 `<dir>/SKILL.md`，`customExcludeDirs` 排除优先；shipped 技能只读；删除走回收站。
+- **原生接管与退出**：启动时吸收原生 `dsh-mcp-client` 行到托管块并保持 disabled；`/mcp prepare-uninstall` 交还原生并启用。**不能与 `dsh-skill-mcp-manager` 并行启用**。
 
-最终源码已运行（Windows，Node `v24.22.3`）：
+完整管理页（Settings → Capability）与配置项见 [README.md](README.md)。
 
-```powershell
-node --check lib/index.js
-# 其余 lib/client/测试/夹具文件语法检查全部通过
-node test/scene-smoke.mjs
-node test/scene-policy-smoke.mjs
-node test/scene-pagination-smoke.mjs
-node test/scene-profile-smoke.mjs
+## 测试与自动化验证
+
+### 本地 / CI 默认基线
+
+```bash
+pnpm install --frozen-lockfile
+pnpm test
 ```
 
-结果：`SCENE_SMOKE_OK 19 checks`、`SCENE_POLICY_SMOKE_OK 14 checks`、`SCENE_PAGINATION_SMOKE_OK 7 checks`、`SCENE_PROFILE_SMOKE_OK 20 checks`。冒烟检查包括：真实注册与发现 25 个工具、三场景 14/18/25 的可见性与桥调用拒绝、每次高风险调用都请求确认、只放行 `allowed-once`、查看状态、无效场景不改状态、两个 agent 互不影响、eager 注册/移除及原生工具审批；另以 800 字符填充描述强制大目录，三页 8,773 / 8,637 / 6,566 字符无损拼回 23,617 字符、25 个工具，越界 cursor 被拒。策略测试覆盖自定义场景显示、旧快照/旧 schema 不越过新场景、确认名单边界、eager 切换失败恢复及中途注册失败不残留半套原生工具；分页测试覆盖页边界、无损拼接、续读不重载、越界/非法 cursor、换行优先、超长单行硬切、非 BMP 字符不被切成半个代理对、声明总长与请求长度上限；profile 测试覆盖 schema 默认空值经 loader 校验后仍能自动识别 Electron 位置参数、显式配置优先、两种 `--profile` 写法、越界/嵌套/普通参数拒绝，以及真实 `apply()` 只整理隔离 `desktop` 补丁、接管其原生行而 `web` 补丁逐字节不变。
+- **语法**：`lib/*.js`、`client/client.js`、`test/**/*.mjs`、`scripts/**/*.mjs` 全部 `node --check`。
+- **上游 1.3.0 基线**：显式 16 个测试文件，从 `test/smoke.mjs` 到 `test/stdio-transport-smoke.mjs`，不用通配符扫目录，不包含需真实运行时的 `test/e2e-playwright.mjs`。
+- **场景回归**：四组共 65 checks：
+  - `test/scene-smoke.mjs`（19）：三场景可见性、桥拒绝、逐次确认、会话隔离、eager 注册/降级、分页与大目录、显式允许模型注册。
+  - `test/scene-policy-smoke.mjs`（19）：自定义策略、旧快照/旧 schema 绕过、确认边界、eager 注册失败回滚；封闭白名单与未知工具隐藏；原型名注入不生效；browse/advanced 默认拒模型注册且无审批/注册表副作用；显式 opt-in 才允许；无权限服务器 `mcp_load` 拒绝且不生成运行时标记。
+  - `test/scene-pagination-smoke.mjs`（7）：多页拼接、续读不重载、非法/越界 cursor、换行优先、超长行硬切、非 BMP 字符代理对、声明总长上限。
+  - `test/scene-profile-smoke.mjs`（20）：schema 默认值、`--profile` 两种写法、Electron 位置参数、非法参数拒绝、显式优先、回退 `web`；隔离真实 `apply()` 只整理目标 profile 且 `web` 补丁逐字节不变。
+- **包检查**：`node scripts/check-package.mjs` 校验 `package.json` 的元数据、`files` 白名单覆盖全部运行时模块、不夹带 test/tools/scripts/.github/node_modules、exports 目标存在且受发布白名单覆盖、patch/LICENSE/README.scenes/SECURITY 在包内。
+- **CI**：`.github/workflows/ci.yml` 在 ubuntu-latest / windows-latest × Node 22 / 24 上执行 `pnpm test`。`.github/workflows/publish.yml` 只在 `v*` tag 触发，先核对 tag 与 `package.json` 版本一致，再运行同一套 `pnpm test`，已发布版本跳过，新版本以 `--provenance --access public --tag next` 发布。
 
-上游 1.3.0 的 16 项发布基线按 `AGENTS.md` 显式清单逐一运行，全部通过（16/16）。其中 `test/stdio-transport-smoke.mjs` 含真实子进程的 e2e 节实际执行并通过，不是沙箱跳过。详见 [`scene-1.3.0-baseline-validation.md`](https://github.com/shilei-ray/dsh-mcp-scenes/blob/main/docs/专题/scene-1.3.0-baseline-validation.md)。
+测试隔离约定：不读写真实 `~/.dsh/profiles`；`profile: "__test__"` 哨兵、临时目录、死端口（`http://127.0.0.1:1/`）与本地 stdio 夹具。`test/stdio-transport-smoke.mjs` 的 e2e 节需要真实 spawn，在受限环境可能自动跳过——**跳过不算通过**，需在真实终端单独跑并记录。
 
-`scene.1` 的隔离 rc.4 验收覆盖加载、审批 UI、真实 Playwright 的 navigate / 调试工具 / evaluate、重试拒绝、会话隔离与重启；分页修复后复验：debug 的 18 个工具完整文本 14,034 字符，两页 8,639 / 5,569 字符；advanced 的 25 个工具完整文本 18,309 字符，三页 8,811 / 8,450 / 1,401 字符；逐页拼接与声明总长一致，越界 cursor 返回错误。`scene.2` 后来被装入开发者的正式 `desktop` 做本地 `file:` 实测，暴露出 DSH Desktop bundle 挂载时 `Config.profile` 默认值遮蔽自动检测、导致正式补丁被错误当作 `web` 的问题；由 `scene.3` 修复，切换和重启核验记录见 [`scene.3` 切换记录](https://github.com/shilei-ray/dsh-mcp-scenes/blob/main/docs/专题/scene.3-desktop-switch-2026-12-18.md)。这些真机验收的原始日志/截图保存在开发者本地，不随 npm 包分发。
+### 需要真实运行时的端到端测试
 
-`scene.2` 已在隔离 rc.4 环境追加真机复跑（109 项分页断言）：browse 14 个工具，完整文本 10,372 字符，两页返回 8,497 / 2,049 字符；debug 18 个工具，两页 8,639 / 5,569 字符（完整文本 14,034）；advanced 25 个工具，三页 8,811 / 8,450 / 1,401 字符（完整文本 18,309）；三档逐页拼回均等于页脚总长，debug/advanced 完整文本与 `scene.1` 证据逐字一致，`cursor:999999` 返回越界错误。进程级观测：`peek:true` 续读前后真实 Playwright MCP 子进程 PID 76556 与创建时间不变；一次 fresh `mcp_load` 后换成新 PID 77292，再用 `peek` 仍为 77292。详见 [`scene.2` 真机复跑记录](https://github.com/shilei-ray/dsh-mcp-scenes/blob/main/docs/专题/scene.2-rc.4-real-rerun-2026-12-18.md)。本轮模型是本地脚本队列模型，不是真实 LLM；高风险审批、管理页 UI、升级/卸载回滚未在本轮重做。
+```bash
+pnpm test:e2e
+```
 
-## 正式环境与未验证项
+该测试不属于默认 CI 基线，需要真实 DSH 运行时与浏览器。结果必须写明环境与执行范围；mock 宿主、夹具与脚本模型通过不能表述为真实 LLM 自主验收。
 
-正式 `desktop` profile 的切换与重启核验是在开发者本机用本地 `file:` tgz 完成的，原始记录不随 npm 包分发；公开安装请使用上面的 npm 精确版本。两者都会注册同名 `mcp_*` 工具并接管同一批配置，不能并行启用。真实 LLM 自主选择、管理页 UI、升级/卸载回滚与六个高风险工具逐项实弹仍未重做。
+## 已验证结论与未验证项
+
+### 已在开发者 Windows 环境完成的验证
+
+- 当前仓库基线：语法检查、上游 16 个测试文件、场景四组 65 checks、包检查（以 `pnpm test` 运行结果为准，详见 CHANGELOG）。
+- 历史真机记录（公开副本链接；原始日志与截图在开发者本地，不随 npm 包分发）：
+  - [`scene.1` 隔离 rc.4 验收](https://github.com/shilei-ray/dsh-mcp-scenes/blob/main/docs/专题/scene.2-rc.4-real-rerun-2026-12-18.md)：隔离 DSH `0.3.0-rc.4` + 真实 Playwright + 本地脚本模型，覆盖加载、审批 UI、navigate/debug/evaluate、重试拒绝、会话隔离、重启与分页。
+  - [`scene.2` 真机复跑记录](https://github.com/shilei-ray/dsh-mcp-scenes/blob/main/docs/专题/scene.2-rc.4-real-rerun-2026-12-18.md)：browse/debug/advanced 14/18/25 个工具；peek 不重启真实 Playwright 进程；109 项分页断言。
+  - [`scene.3` 本地切换记录](https://github.com/shilei-ray/dsh-mcp-scenes/blob/main/docs/专题/scene.3-desktop-switch-2026-12-18.md)：修复 Desktop bundle 挂载时 `profile` 默认值遮蔽自动检测；完成隔离切换与重启核验。
+  - [`scene.4` 隔离生命周期演练](docs/专题/scene.4-lifecycle-isolated-drill-2026-12-19.md)：独立 `DSH_HOME`/`drill` profile、本地 stdio 夹具与脚本模型；本地 tgz 安装、`/mcp prepare-uninstall` 交还原生、移除后原生启动、重装、回退 `scene.2`、升级回 `scene.4`。
+  - [`scene.4` 真实 LLM 自主选择验收](docs/专题/scene.4-real-llm-autonomy-2026-12-19.md)：独立 `DSH_HOME`/`web` profile、真实 DSH rc.4、真实 Playwright 与真实 Moonshot `kimi-k3`；默认真实 `browse` 场景下模型自行调用 `mcp_load` → `browser_navigate` → `browser_snapshot`，并从真实页面结果答出标题与正文。
+  - [`scene.4` 六高风险工具隔离实弹验收](docs/专题/scene.4-high-risk-isolated-acceptance-2026-12-19.md)：独立 `DSH_HOME`/`web` profile、真实 DSH rc.4、真实 Playwright MCP 与真实 Web 审批 UI；本地脚本队列模型逐个请求 `browser_evaluate`、`browser_run_code_unsafe`、`browser_file_upload`、`browser_drag`、`browser_drop`、`browser_handle_dialog`，人工六次点击「允许一次」后六项页面结果全部成功。脚本模型不是真实 LLM；不覆盖拒绝、长期放行或真实模型对抗。
+  - [上游 1.3.0 基线验证](https://github.com/shilei-ray/dsh-mcp-scenes/blob/main/docs/专题/scene-1.3.0-baseline-validation.md)：16/16，`stdio-transport` 真实子进程节实际执行。
+
+### 尚未验证 / 不应过度声称
+
+- **真实 LLM 自主选择工具**：隔离 `scene.4` 已用真实 `kimi-k3` 完成一次默认 `browse` 正向往返；历史 `scene.1`/`scene.2` 真机复跑仍用的是本地脚本队列模型。尚未覆盖多模型稳定性、`debug`/`advanced` 自主切换或拒绝对抗。
+- **六个高风险工具逐个实弹验收**：已在隔离真实宿主中完成一次新进程正向验收，六个工具逐个弹出真实审批卡片并分别点击「允许一次」后执行成功；驱动方是本地脚本队列模型，不是真实 LLM，且未逐个实弹拒绝/长期放行。详见[六高风险隔离实弹验收](docs/专题/scene.4-high-risk-isolated-acceptance-2026-12-19.md)；真实 LLM 自主验收仍只走 `browse`，未触发高风险审批。
+- **完整管理 UI**：本轮未做浏览器真机验收。
+- **正式 profile 与管理 UI 的升级 / 卸载 / 回滚**：隔离演练只覆盖手工 `pnpm` + bundle 登记、本地 tgz 与命令接口；未覆盖正式 profile、npm registry 安装、DSH 插件管理器图形按钮、备份文件恢复。
+- **跨平台实测**：当前本地验证在 Windows；CI 工作流已声明 Ubuntu / Windows 与 Node 22 / 24 矩阵，但首次远端运行结果以 GitHub Actions 为准。
+- **npm 发布状态**：`0.1.0-scene.4` 为未发布候选；不要重复发布已存在版本，也不要把本地验证当作已发布证据。
+
+## 历史与致谢
+
+本插件衍生自 `shilei-ray/dsh-skill-mcp-manager@1.3.0`（上游 `alone-tree/dsh-skill-mcp-manager` 仅作只读对照；上游包名与发布流程与本 fork 无关）。完整变更史见 [CHANGELOG.md](CHANGELOG.md)，程序架构见 [docs/DESIGN.scenes.zh.md](docs/DESIGN.scenes.zh.md)。
+
+## License
+
+MIT

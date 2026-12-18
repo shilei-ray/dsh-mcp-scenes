@@ -15,6 +15,7 @@ export const TEST_SCENES = {
       description: "Explicit permissive test scene",
       allow: ["*"],
       confirm: [],
+      allowModelRegistration: true,
     },
   },
 };

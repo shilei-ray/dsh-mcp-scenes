@@ -1,6 +1,6 @@
 # AGENTS — dsh-skill-mcp-manager 开发维护指南
 
-> **公开场景实验分支（2026-12-18）**：`dsh-mcp-scenes@0.1.0-scene.3`，基于 `dsh-skill-mcp-manager@1.3.0`。本仓库是 `github.com/shilei-ray/dsh-mcp-scenes`（公开 fork），npm 包名 `dsh-mcp-scenes`，预发布走 `next` 标签；下文面向上游 `dsh-skill-mcp-manager` 的发布流程仅说明 fork 后的同步与发版约定，**不得向上游仓库推送或发布上游包名**。两个插件注册同名 `mcp_*` 工具且接管同一批配置，不能并行启用。新增的默认策略、会话状态、审批边界见 `README.scenes.md` 与 `docs/DESIGN.scenes.zh.md`；四层隔离行为测试是 `node test/scene-smoke.mjs`（19）、`node test/scene-policy-smoke.mjs`（14）、`node test/scene-pagination-smoke.mjs`（7）、`node test/scene-profile-smoke.mjs`（20，mock 宿主 + 本地 stdio 夹具）。上游 1.3.0 发布基线 16 项已恢复并实测 16/16 通过，记录见 `docs/专题/scene-1.3.0-baseline-validation.md`。`scene.1` 的隔离 rc.4 验收摘要在 `README.scenes.md` 与 `docs/专题/scene.2-rc.4-real-rerun-2026-12-18.md` 中复述；`scene.2` 隔离 rc.4 真实 Playwright 复跑见 `docs/专题/scene.2-rc.4-real-rerun-2026-12-18.md`。`scene.2` 装入正式 `desktop` 暴露的「Desktop bundle 启动时按默认 `web` reconcile」缺陷由 `scene.3` 修复：`Config.profile` 默认空、显式优先，支持 `--profile`/`--profile=` 与 Electron 的 `<DSH_HOME>/profiles/<name>` 位置参数，回退 `web`。`scene.3` 本地 `file:` 正式切换与重启核验见 `docs/专题/scene.3-desktop-switch-2026-12-18.md`；真实 LLM 自主选择和六个高风险工具逐个实弹仍未重做。`mcp_load` 将场景过滤后的定义按 9,000 字符分页，页脚 `cursor` 续读不重载，硬切时保护 UTF-16 代理对。
+> **公开场景分支（2026-12-19）**：仓库版本 `dsh-mcp-scenes@0.1.0-scene.4`（未发布候选），基于 `dsh-skill-mcp-manager@1.3.0`。本仓库是 `github.com/shilei-ray/dsh-mcp-scenes`（公开 fork），npm 包名 `dsh-mcp-scenes`，预发布走 `next` 标签；下文面向上游 `dsh-skill-mcp-manager` 的发布流程仅说明 fork 后的同步与发版约定，**不得向上游仓库推送或发布上游包名**。两个插件注册同名 `mcp_*` 工具且接管同一批配置，不能并行启用。新增的默认策略、会话状态、审批边界见 `README.scenes.md` 与 `docs/DESIGN.scenes.zh.md`；四层隔离行为测试是 `node test/scene-smoke.mjs`（19）、`node test/scene-policy-smoke.mjs`（19）、`node test/scene-pagination-smoke.mjs`（7）、`node test/scene-profile-smoke.mjs`（20，mock 宿主 + 本地 stdio 夹具）。上游 1.3.0 发布基线 16 项记录见 `docs/专题/scene-1.3.0-baseline-validation.md`。`scene.4` 加固默认策略：内置 `advanced` 只开放已知的 25 个 Playwright 工具（封闭白名单，不再 `allow:["*"]`）；模型工具调用 `mcp_register` 默认拒绝（场景需显式 `allowModelRegistration:true`），拒绝发生在保存/审批/试连前；无许可服务器的 `mcp_load` 在建连前拒绝；场景查找防原型名注入。统一验证入口 `pnpm test`（`scripts/verify.mjs` + `scripts/check-package.mjs`），默认覆盖语法、上游 16 项、场景 65 checks 与 npm 发布面检查；真实 LLM 自主选择已在隔离 `web` profile 用真实 `kimi-k3` 完成默认 `browse` 一次正向验收（见 `docs/专题/scene.4-real-llm-autonomy-2026-12-19.md`）；六个高风险工具已在隔离 `web` profile 用本地脚本队列模型 + 真实 DSH rc.4 + 真 Playwright MCP + 真实审批 UI 完成一次新进程正向验收（见 `docs/专题/scene.4-high-risk-isolated-acceptance-2026-12-19.md`，不是真实 LLM 自主决策），真实模型在 `debug`/`advanced` 的自主选择与拒绝对抗、完整管理 UI 仍未重做；升级/卸载/回滚已在隔离 `drill` profile 用本地 tgz 演练（见 `docs/专题/scene.4-lifecycle-isolated-drill-2026-12-19.md`），未改正式 profile。历史 `scene.1`/`scene.2`/`scene.3` 真机记录仍保留在 `docs/专题/` 与 `README.scenes.md`，不重做正式切换。`mcp_load` 将场景过滤后的定义按 9,000 字符分页，页脚 `cursor` 续读不重载，硬切时保护 UTF-16 代理对。
 
 面向未来 AI / 人类开发者。改代码前先读这份文件 + `docs/DESIGN.zh.md`（程序架构）+ `docs/HANDOFF.md`（交接）+ `IDEAS.md`（未实现想法）。
 
@@ -24,6 +24,8 @@ lib/session-audit.js 历史会话审核（一次性，只读）：切帧 + 逐�
 client/client.js 浏览器端（__ModuleLoader__.load 单文件 bundle，纯 JS React）
 tools/repair-legacy-sessions.mjs 历史会话的一次性修复脚本：仓库里只此一份，issue #2 指向它；**不随 npm 包发布**（.npmignore 排除），只能从 GitHub 取
 test/*.mjs      单元/冒烟测试（发布基线见下方显式清单；e2e-playwright.mjs 需真实运行时，不属于发布基线；fork 另有 scene-smoke / scene-policy-smoke / scene-pagination-smoke / scene-profile-smoke，辅助在 test/helpers/）
+scripts/verify.mjs 跨平台显式验证入口（syntax/baseline/scenes/all）；scripts/check-package.mjs 发布白名单与 exports 静态检查
+.github/workflows/ci.yml  push/PR 的 Ubuntu/Windows × Node 22/24 验证矩阵；publish.yml 只由版本 tag 触发，校验 tag 与版本一致后再测试/发布
 IDEAS.md        未实现想法
 CHANGELOG.md    已实现变更日志（最新在最上）
 docs/           程序架构（DESIGN.zh.md、fork 的 DESIGN.scenes.zh.md）、交接（HANDOFF.md）、截图；专题见 docs/专题/（含基线验证 scene-1.3.0-baseline-validation.md；已实现：安全与正确性改动-2026-09-24；已归档：按会话隔离MCP实例-2026-08-31-已归档）
@@ -88,39 +90,20 @@ docs/           程序架构（DESIGN.zh.md、fork 的 DESIGN.scenes.zh.md）、
 ## 开发 / 测试 / 安装
 
 ```bash
-# 依赖
-pnpm install --config.auto-install-peers=true
+# 依赖（锁文件已纳入版本控制，CI 使用 --frozen-lockfile）
+pnpm install --frozen-lockfile
 
-# 语法检查
-node --check lib/index.js
-node --check lib/mcp-result.js
-node --check lib/stdio-transport.js
-node --check lib/child-env.js
-node --check lib/skill.js
-node --check lib/ui.js
-node --check client/client.js
+# 统一验证入口（本地与 CI 共用；测试显式清单在 scripts/verify.mjs）
+pnpm test                 # 语法 + 上游 16 项 + 场景四组 + 包检查
+pnpm test:syntax
+pnpm test:baseline
+pnpm test:scenes
+pnpm test:package
+pnpm test:e2e             # 需真实 DSH 运行时与浏览器，不在默认 CI 中
 
-# 测试基线（全绿）
-node test/smoke.mjs            # 三件套 + 命令注册
-node test/schema-check.mjs     # 工具 schema 校验
-node test/skill-smoke.mjs      # 递归 provider + customExcludeDirs 排除 + skillLibraryStats 统计口径
-node test/watcher-smoke.mjs    # watcher 热生效
-node test/import-smoke.mjs     # 原生导入 + 接管（隔离 DSH_HOME，勿连真实网络）
-node test/ui-smoke.mjs         # HTTP 路由 + 只读护栏 + ctx.inject 路径 + settings 的 stdioMaxBufferSizeMb round-trip
-node test/frontmatter-smoke.mjs# frontmatter 启停写入
-node test/catalog-smoke.mjs     # 压缩后 mcp-catalog 按 surface 重注
-node test/tool-disable-smoke.mjs# 单工具黑名单：隐藏、原生注册过滤、桥/旧 execute 拒绝、UI 持久化
-node test/session-isolate-smoke.mjs# 会话级 MCP 实例隔离：双会话进程、销毁互不影响、刷新快照不共享实例
-node test/mcp-call-guard-smoke.mjs # mcp_call 参数形状守卫 + 工具调用错误上下文（桥与 eager 双路径）
-node test/mcp-result-smoke.mjs # MCP 工具结果投影：文本、图片准入、resource/audio、structuredContent
-node test/mcp-load-schema-smoke.mjs # mcp_load（load/peek）与 registry 快照包含 inputSchema
-node test/session-audit-smoke.mjs# 历史会话审核：候选筛选、扫到 0 静默退休、受影响保持重扫
-node test/security-smoke.mjs   # 环境过滤、$NAME 展开、浏览器主机名、本地命令审批、常驻失败降级、备份保留 5 份
-node test/stdio-transport-smoke.mjs # stdio 超限优雅拒绝：流状态机（无子进程）+ e2e 节需真实运行时（沙箱 spawn EPERM 自动跳过）
-
-# 本地场景实验新增回归（全绿；前面 16 项按 fork 的测试前置运行）
-node test/scene-smoke.mjs          # 场景冒烟：可见性/审批/会话隔离/eager 刷新（19 checks）
-node test/scene-policy-smoke.mjs   # 自定义策略/旧快照与旧 schema 绕过/注册失败原子清理（14 checks）
+# 单独跑场景回归（前面 16 项按 fork 的测试前置运行）
+node test/scene-smoke.mjs          # 场景冒烟：可见性/审批/会话隔离/eager 刷新/显式模型注册（19 checks）
+node test/scene-policy-smoke.mjs   # 自定义策略/旧快照与旧 schema 绕过/默认拒模型注册/加载边界/封闭白名单/原型注入（19 checks）
 node test/scene-pagination-smoke.mjs # mcp_load 分页、续读不重载、非法 cursor、UTF-16 代理对（7 checks）
 node test/scene-profile-smoke.mjs  # profile 定位：schema 默认自动、flag/位置参数/拒绝/回退、隔离 apply 只动目标 profile（20 checks）
 
@@ -139,13 +122,13 @@ pnpm add "link:<本仓库绝对路径>"                       # link: 开发模�
 
 以下流程只针对 `shilei-ray/dsh-mcp-scenes` 与 npm 包 `dsh-mcp-scenes`，**不要操作上游 `alone-tree/dsh-skill-mcp-manager`**。
 
-- **版本号必须一致**：`package.json` 的 `version` 与 Git tag 相同（如 `0.1.0-scene.3` / `v0.1.0-scene.3`）；npm 同一版本号**不能重复发布**。预发布使用 npm dist-tag `next`，稳定版才发 `latest`。
+- **版本号必须一致**：`package.json` 的 `version` 与 Git tag 相同（当前候选 `0.1.0-scene.4` / `v0.1.0-scene.4`）；npm 同一版本号**不能重复发布**。预发布使用 npm dist-tag `next`，稳定版才发 `latest`。**未经主人明确授权不推送、不发布、不改 dist-tag、不重发已有版本。**
 - **为什么 npm 不能漏**：DSH 市场与托管安装从 npm registry 取包，并要求已发布且版本号精确；只更新 GitHub 而不发 npm，用户装不到。
 - **发布认证**：npm 包建好后，在 npmjs.com 的 `dsh-mcp-scenes` 包设置里配置 Trusted Publisher（GitHub 仓库 `shilei-ray/dsh-mcp-scenes`，工作流文件名 `publish.yml`）。首次发布可由维护者本地登录后执行 `pnpm publish --access public --tag next`（本地首发的这一版不带 provenance）；**不要把 token 写进仓库或交给第三方**。
-- **自动发布工作流**：`.github/workflows/publish.yml` 在推送 `v*.*.*` tag 时运行语法检查、场景回归和上游 16 项基线；若该版本尚未发布，再执行 `npm publish --provenance --access public --tag next`。已由维护者本地首发的版本，tag 工作流会验证通过后跳过发布，便于复用 tag/重跑而不报版本冲突。测试必须显式列出，不要用 `node test/*.mjs`（`e2e-playwright.mjs` 需要真实运行时，不纳入）。
+- **自动发布工作流**：`.github/workflows/publish.yml` 在推送 `v*.*.*` tag 时先校验 tag（去掉 `v`）与 `package.json` 版本一致，再执行 `pnpm test`（语法、上游 16 项、场景回归、包检查）；若该版本尚未发布，再执行 `npm publish --provenance --access public --tag next`。已由维护者本地首发的版本，tag 工作流会验证通过后跳过发布，便于复用 tag/重跑而不报版本冲突。测试必须显式列出，不要用 `node test/*.mjs`（`e2e-playwright.mjs` 需要真实运行时，不纳入）。CI 另见 `.github/workflows/ci.yml`。
 - **流程（每次发版）**：
   1. 修改 `package.json` 的 `version` 与 `CHANGELOG.md`
-  2. 运行语法检查、上游 16 项基线和四个场景回归
+  2. 运行 `pnpm test`（语法、上游 16 项基线、四个场景回归与包检查）
   3. 提交并推送 `main`（`git push origin main`）
   4. 创建并推送同名 tag（`git tag vX.Y.Z && git push origin vX.Y.Z`）
   5. 等待 GitHub Actions 成功，并确认 `https://registry.npmjs.org/dsh-mcp-scenes` 返回该精确版本，`dist-tags` 指向正确通道

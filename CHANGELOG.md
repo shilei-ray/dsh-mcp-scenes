@@ -1,6 +1,35 @@
 # Changelog
 
-> 实验性 fork `dsh-mcp-scenes` 的变更记在最上方，按预发布版本记录。下方保留基线 `dsh-skill-mcp-manager@1.3.0` 及更早的上游发布历史，便于追溯。
+> 公开 fork `dsh-mcp-scenes` 的变更记在最上方，按预发布版本记录。下方保留基线 `dsh-skill-mcp-manager@1.3.0` 及更早的上游发布历史，便于追溯。
+
+## 0.1.0-scene.4 — 2026-12-19（未发布候选）
+
+### Security
+
+- 内置 `advanced` 场景改为**封闭白名单**：只开放已知的 25 个 Playwright 工具名，不再使用 `allow: ["*"]`；未知工具、其他服务器的工具以及未来新增的工具都不会自动进入默认 advanced。
+- 模型工具 `mcp_register` 在内置场景中**默认拒绝**（自定义场景可显式 `allowModelRegistration: true` 开启）；拒绝发生在保存、审批和试连之前。`mcp_load` 对当前场景没有任何允许规则覆盖的服务器**在建连前拒绝**，不再先拉起进程/连接再过滤。
+- 场景名查找改为原型安全的自有属性访问，拒绝 `__proto__` / `constructor` 等原型名作为场景名或输入，避免原型注入影响当前场景与策略判断。
+
+### Tests
+
+- `test/scene-policy-smoke.mjs` 由 14 增至 **19 checks**：覆盖默认 advanced 封闭白名单、原型名注入、模型注册默认拒绝、自定义场景显式 opt-in、无许可服务器建连前拒绝。
+- 场景回归合计 **65 checks**：`scene-smoke` 19、`scene-policy-smoke` 19、`scene-pagination-smoke` 7、`scene-profile-smoke` 20；上游 1.3.0 基线 16 项保持通过。
+- 新增统一验证入口 `pnpm test`（`scripts/verify.mjs` + `scripts/check-package.mjs`）：语法、上游基线 16 项、场景四组 65 checks 与发布面检查。`scripts/check-package.mjs` 校验 files 白名单、exports 目标、lib 覆盖与开发资料排除。
+- 本地验证（Windows，Node `v24.22.3`，`pnpm test`）：`VERIFY_OK 55/55 checks passed`；`PACKAGE_CHECK_OK 21 files whitelisted (package.json)`；总耗时约 25 秒。另用本地 `pnpm pack` 核对实际 tarball 内容为白名单中的 21 个文件（临时产物已清理，未发布）。
+- 隔离生命周期演练（独立 `DSH_HOME` / `drill` profile、本地 stdio 夹具、脚本模型）：完成本地 tgz `scene.4` 安装、`/mcp prepare-uninstall` 交还 1 条原生配置、移除插件后原生环境启动、重装 `scene.4`、回退 `scene.2`、升级回 `scene.4`；每一步均确认目标已安装版本与 DSH 启动。记录见 [`scene.4` 隔离生命周期演练](docs/专题/scene.4-lifecycle-isolated-drill-2026-12-19.md)。
+- 隔离真实模型验收（独立 `DSH_HOME` / `web` profile、真实 DSH `0.3.0-rc.4`、真实 Playwright MCP、Moonshot `kimi-k3`）：无脚本队列时，模型在默认 `browse` 自主选择 `mcp_load` → `mcp_call(browser_navigate)` → `mcp_call(browser_snapshot)`，三个真实工具调用全部成功，并依据真实页面结果答出标题与首段。受 `kimi-k3` 组织 RPM=3 限流影响，最终文字回答在冷却后的同一会话补完；只覆盖默认真实场景一次正向任务，不代表高风险审批或全部管理面。记录见 [`scene.4` 真实 LLM 自主选择验收](docs/专题/scene.4-real-llm-autonomy-2026-12-19.md)。
+- 六高风险工具隔离实弹验收（独立 `DSH_HOME` / `web` profile、真实 DSH `0.3.0-rc.4`、真实 Playwright MCP、真实 Web 审批 UI、本地脚本队列模型）：在 `advanced` 中逐个触发 `browser_evaluate`、`browser_run_code_unsafe`、`browser_file_upload`、`browser_drag`、`browser_drop`、`browser_handle_dialog` 的真实审批卡片，六次均只点击「允许一次」；全新 DSH 进程的一轮执行最终快照同时显示 `EVAL_OK`、`RUNCODE_OK`、`UPLOAD_OK hr-fixture.txt 13`、`DRAG_OK`、`DROP_OK`、`DIALOG_ACCEPTED`。首轮上传因夹具超出 Playwright MCP `allowed roots` 被拒、同进程复跑出现 drag 超时与对话框等待失配，均已保留记录且不计入通过；最终通过证据来自清空会话与浏览器 profile 的新进程运行。驱动方是脚本模型，不是真实 LLM；只覆盖正向允许路径，拒绝与长期放行未在真实 UI 逐个实弹。记录见 [`scene.4` 六高风险工具隔离实弹验收](docs/专题/scene.4-high-risk-isolated-acceptance-2026-12-19.md)。
+
+### Added
+
+- 包元数据与工程文件：版本号升至 `0.1.0-scene.4`（仅本地候选，未发布）、`engines.node >= 22`、锁文件纳入版本控制；新增 `SECURITY.md`、`CONTRIBUTING.md`；补充 GitHub Actions CI（Ubuntu/Windows × Node 22/24）。
+- 发版工作流限定为本 fork 的 `dsh-mcp-scenes`：tag 校验与包版本一致后执行 `pnpm test`，已发布版本跳过，新版本使用 `next` 预发布标签并带 provenance。未经主人明确授权，不推送、不发布、不改 dist-tag。
+- 文档重构：重写面向用户的 `README.md` 与深入的 `README.scenes.md`，更新 `docs/DESIGN.scenes.zh.md` 与 `AGENTS.md`，删除过时的上游 `README.zh.md`。
+- 安装/卸载文档明确：手工 `pnpm add` 后须确认 profile `package.json` 的 `dsh.profile.bundles` 登记，手工 `pnpm remove` 也须移除该登记；`/mcp prepare-uninstall` 只交还 MCP 配置、不卸载插件。同步修正该命令成功提示里仍指向旧包名的文案。
+
+### Verification boundary
+
+- 本轮验证为本地自动化、隔离夹具、独立 `drill` profile 生命周期演练（本地 tgz、脚本模型、命令接口），另补独立 `web` profile 的真实 `kimi-k3` 默认 `browse` 一次自主往返，以及独立 `web` profile 的六高风险工具逐项真实审批正向验收（本地脚本队列模型，不是真实 LLM；含首轮/复跑失败记录与最终新进程全绿证据）；未验收完整管理 UI、真实 LLM 在 `debug`/`advanced` 的自主选择与拒绝/长期放行对抗、DSH 插件管理器图形按钮、npm registry 安装或备份文件恢复。正式 desktop profile 仍为 `scene.3`，本轮未做正式切换、未推送、未发布。
 
 ## 0.1.0-scene.3 — 2026-12-18
 

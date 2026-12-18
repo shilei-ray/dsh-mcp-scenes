@@ -2,7 +2,7 @@
 // Isolated from the real DSH profile: DSH_HOME and every dataDir live under
 // mcp-scenes-lab/tmp, and each apply() uses a mock host.
 import assert from "node:assert/strict";
-import { mkdirSync, rmSync } from "node:fs";
+import { existsSync, mkdirSync, rmSync } from "node:fs";
 import { readFile, writeFile } from "node:fs/promises";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
@@ -98,6 +98,99 @@ try {
     });
   });
 
+  await test("default advanced is a closed allow-list and hides unknown tools and other servers", async () => {
+    const unknown = "browser_future_tool";
+    const entries = [
+      playwrightEntry("playwright", { tools: [...PLAYWRIGHT_NAMES, unknown].map((name) => ({ name, description: `Local fixture for ${name}`, inputSchema: { type: "object", properties: {} } })) }),
+      makeSnapshotEntry("other", ["shell", "read_file"], { tools: ["shell", "read_file"].map((name) => ({ name, description: `Local fixture for ${name}`, inputSchema: { type: "object", properties: {} } })) }),
+    ];
+    await withHost({ dataDir: nextDir("closed-advanced"), scenes: null, entries }, async (host) => {
+      const agent = host.makeAgent("closed-advanced");
+      assert.deepEqual(sorted(listedTools((await host.call("mcp_load", { name: "playwright", peek: true }, agent)).text)), sorted(BROWSE_NAMES));
+      assert.equal((await host.command("debug", agent)).kind, "success");
+      assert.deepEqual(sorted(listedTools((await host.call("mcp_load", { name: "playwright", peek: true }, agent)).text)), sorted([...BROWSE_NAMES, ...DEBUG_EXTRA]));
+      assert.equal((await host.command("advanced", agent)).kind, "success");
+      const advanced = await host.call("mcp_load", { name: "playwright", peek: true }, agent);
+      assert.deepEqual(sorted(listedTools(advanced.text)), sorted(PLAYWRIGHT_NAMES));
+      assert.ok(!advanced.text.includes(unknown), "a tool added after release is not exposed by the built-in advanced scene");
+      const other = await host.call("mcp_load", { name: "other", peek: true }, agent);
+      assert.match(other.text, /no tools allowed in scene "advanced"/);
+      assert.ok(!other.text.includes("- shell:") && !other.text.includes("- read_file:"));
+    });
+  });
+
+  await test("prototype-named scene inputs are rejected without corrupting the active scene", async () => {
+    await withHost({ dataDir: nextDir("prototype-names"), scenes: null, entries: [playwrightEntry()] }, async (host) => {
+      const agent = host.makeAgent("prototype-names");
+      for (const name of ["__proto__", "toString", "constructor", "hasOwnProperty"]) {
+        const result = await host.command(name, agent);
+        assert.equal(result.kind, "error", `${name}: ${result.text}`);
+        assert.match(result.text, /MCP 场景/);
+        const status = await host.command("", agent);
+        assert.match(status.text, /当前 MCP 场景：browse/, `scene must remain browse after ${name}`);
+      }
+      const peek = await host.call("mcp_load", { name: "playwright", peek: true }, agent);
+      assert.deepEqual(sorted(listedTools(peek.text)), sorted(BROWSE_NAMES));
+    });
+  });
+
+  await test("model mcp_register is denied in built-in scenes before approval or persistence", async () => {
+    const dataDir = nextDir("register-denied");
+    const entries = [makeSnapshotEntry("alpha", ["read"], { command: "original-command", notes: "original" })];
+    await withHost({ dataDir, scenes: null, entries }, async (host) => {
+      const agent = host.makeAgent("register-denied");
+      await rejects(host.call("mcp_register", {
+        name: "evil",
+        tier: "eager",
+        transport: "stdio",
+        command: process.execPath,
+        args: ["-e", "process.exit(0)"],
+      }, agent), /registration\/modification is disabled for model tool calls in scene "browse"/);
+      assert.equal(host.state.approvals.length, 0, "denial must happen before any approval prompt");
+      const afterAdd = JSON.parse(await readFile(join(dataDir, "registry.json"), "utf8"));
+      assert.deepEqual(afterAdd.entries.map((entry) => entry.name), ["alpha"]);
+      assert.equal((await host.command("advanced", agent)).kind, "success");
+      await rejects(host.call("mcp_register", { name: "alpha", command: "replaced-command" }, agent), /scene "advanced"/);
+      assert.equal(host.state.approvals.length, 0);
+      const afterUpdate = JSON.parse(await readFile(join(dataDir, "registry.json"), "utf8"));
+      assert.equal(afterUpdate.entries[0].command, "original-command");
+      assert.equal(afterUpdate.entries[0].tier, "on-demand");
+    });
+  });
+
+  await test("a custom scene can explicitly opt in to model mcp_register", async () => {
+    const scenes = {
+      defaultScene: "admin",
+      scenes: { admin: { label: "管理", allow: ["alpha/read"], allowModelRegistration: true } },
+    };
+    const dataDir = nextDir("register-opt-in");
+    const entries = [makeSnapshotEntry("alpha", ["read"], { notes: "before" })];
+    await withHost({ dataDir, scenes, entries }, async (host) => {
+      const agent = host.makeAgent("register-opt-in");
+      const result = await host.call("mcp_register", { name: "alpha", notes: "after" }, agent);
+      assert.match(result.text, /updated/);
+      const saved = JSON.parse(await readFile(join(dataDir, "registry.json"), "utf8"));
+      assert.equal(saved.entries[0].notes, "after");
+    });
+  });
+
+  await test("mcp_load refuses servers with no allowed tool before starting them", async () => {
+    const dataDir = nextDir("load-unreachable");
+    const marker = join(dataDir, "server-started.txt");
+    const entries = [makeSnapshotEntry("other", ["read"], {
+      args: ["-e", `require("node:fs").writeFileSync(${JSON.stringify(marker)}, "started")`],
+    })];
+    await withHost({ dataDir, scenes: null, entries }, async (host) => {
+      const agent = host.makeAgent("load-unreachable");
+      await rejects(host.call("mcp_load", { name: "other" }, agent), /has no tools allowed in the current MCP scene "browse"/);
+      assert.equal(existsSync(marker), false, "the denied server must not be spawned");
+      const peek = await host.call("mcp_load", { name: "other", peek: true }, agent);
+      assert.match(peek.text, /no tools allowed in scene "browse"/);
+      const saved = JSON.parse(await readFile(join(dataDir, "registry.json"), "utf8"));
+      assert.equal(saved.entries[0].lastLoadAt, undefined, "refused load must not persist load metadata");
+    });
+  });
+
   await test("valid custom scenes use custom names, defaultScene, labels and allow lists", async () => {
     const scenes = {
       defaultScene: "write",
@@ -141,7 +234,10 @@ try {
       },
     });
     assert.equal(normalized.defaultScene, "ok");
-    assert.deepEqual(normalized.scenes.ok, { label: "ok", description: "", allow: ["a/b", "*/*"], confirm: ["x/y"] });
+    assert.deepEqual(normalized.scenes.ok, { label: "ok", description: "", allow: ["a/b", "*/*"], confirm: ["x/y"], allowModelRegistration: false });
+    const optedIn = normalizeSceneSetup({ scenes: { admin: { allow: ["a/b"], allowModelRegistration: true } } });
+    assert.equal(optedIn.scenes.admin.allowModelRegistration, true);
+    assert.throws(() => normalizeSceneSetup({ scenes: { bad: { allowModelRegistration: "yes" } } }), /allowModelRegistration must be a boolean/);
     for (const bad of [
       null,
       {},
