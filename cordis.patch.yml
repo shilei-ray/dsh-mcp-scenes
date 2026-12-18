@@ -4,5 +4,5 @@
 # their profile's cordis.patch.yml with the same id to set config
 # (dataDir / profile / timeouts).
 - insert:
-    - id: skill-mcp-manager
-      name: 'dsh-skill-mcp-manager'
+    - id: mcp-scenes
+      name: 'dsh-mcp-scenes'

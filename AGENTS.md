@@ -1,5 +1,7 @@
 # AGENTS — dsh-skill-mcp-manager 开发维护指南
 
+> **本地场景实验分支（2026-12-18）**：本副本已改名 `dsh-mcp-scenes@0.1.0-scene.1`，只做成 MCP 场景实验；下述发布到 GitHub/npm、切换真实 `desktop` profile 的流程**不适用于这次实验，且未执行**。新增的默认策略、会话状态、审批边界见 `README.scenes.md` 与 `docs/DESIGN.scenes.zh.md`；新行为测试是 `node test/scene-smoke.mjs`（隔离 mock 宿主 + 本地 stdio 夹具）；隔离 rc.4 真机验收见 `D:\ai\mcp-scenes-lab\real-trial\VALIDATION-2026-12-18.md`，未切换正式环境。`mcp_load` 将场景过滤后的定义按 9,000 字符分页，页脚 `cursor` 续读不重载。
+
 面向未来 AI / 人类开发者。改代码前先读这份文件 + `docs/DESIGN.zh.md`（程序架构）+ `docs/HANDOFF.md`（交接）+ `IDEAS.md`（未实现想法）。
 
 ## 项目是什么

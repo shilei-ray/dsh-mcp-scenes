@@ -1,0 +1,103 @@
+# DSH MCP 场景实验分支
+
+这是一个**本地实验 fork**，基线是 `dsh-skill-mcp-manager@1.3.0`。它把 MCP 工具按用途分成场景，由用户通过 `/mcp-scene` 为**当前对话**切换，默认只开放网页阅读与基础交互。
+
+> 状态：`0.1.0-scene.1` 的源码、隔离行为冒烟测试和隔离 DSH rc.4 真机验收通过，并修复了真机发现的 `mcp_load` 截断（分页续读）。**只在独立实验 DSH home 中安装过，未发布、未切换正式环境。** 不要把它当成已在正式环境验证的生产安全边界。
+
+## 为什么做这个实验
+
+原来的 Playwright MCP 一次向模型展示约 25 个工具。模型即使只想看页面，也会看到任意脚本执行、上传、拖拽等高级能力。这里不是另造一套浏览器工具，而是在原插件已有的会话隔离、单工具禁用和内容目录上增加一层策略：
+
+- 模型在当前场景看不到未授权工具；
+- 即使模型从旧消息或自己拼出工具名，桥和 eager 原生工具调用前都会再次检查；
+- 切场景只能由用户在输入框输入斜杠命令完成，没有给模型“切换到高级场景”的工具；
+- `on-demand` 仍只在会话需要时连接；`eager` 按各会话的场景注册原生工具，切换时移除多余注册。
+
+## 三个默认场景
+
+规则只匹配插件里本地名称为 `playwright` 的 MCP 服务器及其原始工具名。
+
+| 场景 | 中文 | 可见数量（夹具共 25 个工具） | 内容 |
+|---|---|---:|---|
+| `browse` | 基础浏览 | 14 | 导航、前进后退、快照、查找、点击、输入、填表、按键、悬停、选项、等待、标签页、截图、调整尺寸。新对话默认。 |
+| `debug` | 网页调试 | 18 | 在 `browse` 基础上加控制台消息、网络请求列表/单条详情、媒体模拟。仍不含脚本执行、任意代码、文件上传、拖拽、对话框。 |
+| `advanced` | 高级操作 | 25 | `playwright` 的全部工具。`browser_evaluate`、`browser_run_code_unsafe`、`browser_file_upload`、`browser_drop`、`browser_drag`、`browser_handle_dialog` 每次调用都要人工当次确认。 |
+
+别名：`basic` → `browse`，`full` → `advanced`。`/mcp-scene`、`/mcp-scene status`、`/mcp-scene list` 只查看状态。
+
+> 默认给 `advanced` 配的是 `allow: ["*"]`，因此高级场景也会看见其他 MCP 服务器的工具，且只有上面六个 Playwright 名称默认逐次确认。其他服务器请在自己的 `scenes.json` 里明确配置白名单/确认名单。`browse` 与 `debug` 不匹配的服务器默认完全不可见。
+
+## 怎么用
+
+在已启用这个 fork 的 DSH 对话里：
+
+```text
+/mcp-scene
+/mcp-scene debug
+/mcp-scene browse
+/mcp-scene advanced
+```
+
+切换只影响当前对话，新对话回到 `defaultScene`。`eager` 工具在切换后立即重新登记；`on-demand` 已加载的连接不因切换断开，但旧场景不允许的调用会被拒绝，下一次 `mcp_load` 或模型目录会显示新场景授权的工具清单。
+
+**边界**：切换不会抹掉模型已经看过的历史消息或工具定义。它阻止的是未授权工具继续执行，不是历史内容泄露防护。`browse` 的点击、输入、按键本身也能改变外部状态，仍应只在受控页面使用。高风险工具的“确认”只要求宿主返回精确的 `allowed-once`；没有确认通道时默认拒绝。非确认工具的宿主权限策略仍照常生效，本层不替代沙箱或审批。
+
+隔离行为测试覆盖了 on-demand 的 `mcp_load` 可见清单、分页续读与越界 cursor、模型目录、`mcp_call` 拒绝与逐次确认，也覆盖 eager 原生工具按会话注册、降级移除多余工具、两个 agent 各自保留场景。另在隔离 DSH rc.4 真机实测了审批弹窗、真实 Playwright 和重启行为；不等同于真实 LLM 自主选择工具或所有高风险工具逐个实弹。
+
+## 自定义策略
+
+启动时读取数据目录的 `scenes.json`。数据目录仍由原插件 `dataDir` 配置决定；默认是 `~/.dsh/skill-mcp-manager`（受 `DSH_HOME` 影响）。没有该文件就使用代码内置默认值。示例：
+
+```json
+{
+  "defaultScene": "browse",
+  "scenes": {
+    "browse": {
+      "label": "基础浏览",
+      "description": "只读页面与基础交互",
+      "allow": ["playwright/browser_navigate", "playwright/browser_snapshot"],
+      "confirm": []
+    },
+    "debug": {
+      "label": "网页调试",
+      "description": "加只读调试",
+      "allow": ["playwright/*"],
+      "confirm": []
+    }
+  }
+}
+```
+
+- 场景名需匹配 `^[a-z][a-z0-9_-]{0,30}$`；至少一个场景；`defaultScene` 必须存在。
+- `allow` / `confirm` 支持精确 `服务器本地名/原始工具名`、`服务器本地名/*`、`*/*` 或 `*`。
+- 一个工具必须命中 `allow` 才可见/可调；命中 `confirm` 且被允许时，每次调用单独审批。
+- 未知工具默认拒绝。场景策略按真实发现的工具快照评估，所以服务器新增的高风险工具不会只因旧白名单就自动在 `browse` 暴露，除非它命中该场景的允许规则。
+- 文件只在插件启动时读取。改完要重载/重启才会生效；无效文件会记录警告并回退内置策略，不会让插件启动失败。
+- 自定义场景名可以切换，但当前 `/mcp-scene` 提示文本仍写默认的三个示例名；这只是提示文案限制。
+
+## 改了哪些地方
+
+- `lib/index.js`：默认场景与匹配函数；每个会话的当前场景；eager 注册过滤与调用前守卫；`mcp_load` 清单过滤和 9,000 字符分页/续读；`mcp_call` 调用前守卫；模型目录描述；`/mcp-scene` 命令；启动读取策略。
+- `package.json`：改名为本地实验包 `dsh-mcp-scenes@0.1.0-scene.1`，避免被误认为原 npm 包的新版本；声明本说明进打包清单。
+- `cordis.patch.yml`：bundle 自动挂载的本地插件名改为 `dsh-mcp-scenes`；示例配置同步。
+- `test/fake-playwright.mjs`：只用于测试的 MCP stdio 夹具，声明 25 个工具名；不启动浏览器，不联网。
+- `test/scene-smoke.mjs`：隔离冒烟，自建 mock 宿主；真实加载改后的原插件模块，通过真实 MCP SDK 连接本地夹具。`DSH_HOME`、注册表、日志全部在 `D:\ai\mcp-scenes-lab\tmp` 下。
+
+## 已验证与未验证
+
+最终源码已运行（Node `v24.22.3`）：
+
+```powershell
+node --check lib/index.js
+node --check test/scene-smoke.mjs
+node --check test/fake-playwright.mjs
+node test/scene-smoke.mjs
+```
+
+结果：`SCENE_SMOKE_OK 19 checks`。检查包括：真实注册与发现 25 个工具、三场景 14/18/25 的可见性、桥调用拒绝先于确认、每次高风险调用都请求确认、只放行 `allowed-once`、查看状态、无效场景不改状态、两个 agent 互不影响、eager 注册/移除及原生工具审批；另以 800 字符填充描述强制大目录，三页 8,773 / 8,637 / 6,566 字符无损拼回 23,617 字符、25 个工具，越界 cursor 被拒。该 fork 只带 `test/scene-smoke.mjs` 和夹具，不包含上游 AGENTS 列出的完整测试基线。
+
+正式环境尚未验证/未切换。隔离真机记录见 `D:\ai\mcp-scenes-lab\real-trial\VALIDATION-2026-12-18.md`：rc.4 加载、审批 UI、真实 Playwright 的 navigate / 调试工具 / evaluate、重试拒绝、会话隔离与重启都做过。修复后的 `scene.1` 又在该隔离环境复验：debug 的 18 个工具完整文本 14,034 字符，两页 8,639 / 5,569 字符；advanced 的 25 个工具完整文本 18,309 字符，三页 8,811 / 8,450 / 1,401 字符；逐页拼接与声明总长一致，越界 cursor 返回错误。详细数据、文件哈希和仍未做的发布步骤见 `D:\ai\mcp-scenes-lab\real-trial\DELIVERY-2026-12-18.md`。未验证真实 LLM 自主调用、其余高风险工具逐个实弹、上游完整测试基线、管理页 UI、升级/卸载回滚，也未发布到 npm/GitHub。
+
+## 尚不激活
+
+正式 `desktop` profile 的已装插件与配置没有改动。不要在保留原 `dsh-skill-mcp-manager` 的同时又装载此 fork：两者都会注册同名 `mcp_*` 工具并接管同一批配置，可能冲突。若后续获得明确同意，先备份真实 profile，再在**独立实验 profile** 试装本地目录，确认安装加载、`/mcp-scene` 命令与真实 Playwright 实际工具名完全匹配，再谈切换原 profile。当前包没有发布到 npm/GitHub。
