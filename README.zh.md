@@ -2,6 +2,15 @@
 
 [English](README.md) | [简体中文](README.zh.md)
 
+> [!WARNING]
+> **早期实验版 — `dsh-mcp-scenes@0.1.0-scene.3` 是早期实验版本，不是生产级发布，也不应被当作生产级安全边界。**
+>
+> **以下边界尚未验证：**
+> - 真实 LLM 自主选择工具（真机复跑使用的是本地脚本模型，不是真实 LLM 自主决策）；
+> - 六个高风险工具逐个实弹验收：`browser_evaluate`、`browser_run_code_unsafe`、`browser_file_upload`、`browser_drop`、`browser_drag`、`browser_handle_dialog` 逐个在真实审批提示下跑通；
+> - 完整管理 UI；
+> - 升级、卸载、回滚。
+>
 > **实验性 fork — `dsh-mcp-scenes`**：基于 `dsh-skill-mcp-manager@1.3.0` 的公开实验性分支，增加按对话切换的 MCP 工具场景（`browse` / `debug` / `advanced`）。GitHub：[shilei-ray/dsh-mcp-scenes](https://github.com/shilei-ray/dsh-mcp-scenes) · npm：`dsh-mcp-scenes`（预发布标签 `next`）。安装、场景说明、测试结果与边界见 [README.scenes.md](https://github.com/shilei-ray/dsh-mcp-scenes/blob/main/README.scenes.md)；以下正文是继承的上游 README，描述原插件能力。
 
 一站式SKILL和MCP管理器，面向 [DeepSeek Harness](https://github.com/deepseek-ai/deepseek-harness) 的**宿主级插件，并提供MCP工具按需加载功能，再也不用担心MCP工具太多浪费token啦**

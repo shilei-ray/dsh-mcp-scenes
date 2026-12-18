@@ -2,7 +2,16 @@
 
 [English](README.md) | [简体中文](README.zh.md)
 
-> **Experimental fork — `dsh-mcp-scenes`**: a public, experimental fork of `dsh-skill-mcp-manager@1.3.0` that adds per-session MCP tool scenes (`browse` / `debug` / `advanced`). GitHub: [shilei-ray/dsh-mcp-scenes](https://github.com/shilei-ray/dsh-mcp-scenes) · npm: `dsh-mcp-scenes` (pre-release tag `next`). See [README.scenes.md](https://github.com/shilei-ray/dsh-mcp-scenes/blob/main/README.scenes.md) (Chinese) for installation, scene documentation, test results, and limits; the text below is the inherited upstream README describing the underlying plugin.
+> [!WARNING]
+> **Early experimental release — `dsh-mcp-scenes@0.1.0-scene.3` is an early experimental version, not a production-ready release, and must not be treated as a production-grade security boundary.**
+>
+> **Not yet verified:**
+> - real-LLM autonomous tool selection (the real-host reruns used a scripted local model, not an autonomous real LLM);
+> - each of the six high-risk tools individually exercised with real approval prompts: `browser_evaluate`, `browser_run_code_unsafe`, `browser_file_upload`, `browser_drop`, `browser_drag`, `browser_handle_dialog`;
+> - the complete management UI;
+> - upgrade / uninstall / rollback.
+>
+> **Experimental fork — `dsh-mcp-scenes`**: a public, experimental fork of `dsh-skill-mcp-manager@1.3.0` that adds per-session MCP tool scenes (`browse` / `debug` / `advanced`). GitHub: [shilei-ray/dsh-mcp-scenes](https://github.com/shilei-ray/dsh-mcp-scenes) · npm: `dsh-mcp-scenes` — published under the pre-release tag `next`. See [README.scenes.md](https://github.com/shilei-ray/dsh-mcp-scenes/blob/main/README.scenes.md) (Chinese) for installation, scene documentation, test results, and limits; the text below is the inherited upstream README describing the underlying plugin.
 
 One-stop SKILL & MCP manager — a **host-level plugin** for [DeepSeek Harness](https://github.com/deepseek-ai/deepseek-harness) with MCP **on-demand loading**: no more worrying about too many MCP tools burning your tokens.
 
