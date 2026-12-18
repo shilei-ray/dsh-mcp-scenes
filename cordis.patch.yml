@@ -1,7 +1,9 @@
 # dsh bundle patch: auto-mounts this plugin when installed via `dsh plugin add`.
-# The profile is detected from the dsh process (`--profile <name>`) when not
-# set in config, so no manual row is required. Users may override this row in
-# their profile's cordis.patch.yml with the same id to set config
+# When `profile` is empty (default), the profile is auto-detected from the DSH
+# process: `--profile <name>`, `--profile=<name>`, or the Desktop positional
+# `<DSH_HOME>/profiles/<name>` path; otherwise it falls back to `web`. An
+# explicit config `profile` wins. Users may override this row in their
+# profile's cordis.patch.yml with the same id to set config
 # (dataDir / profile / timeouts).
 - insert:
     - id: mcp-scenes

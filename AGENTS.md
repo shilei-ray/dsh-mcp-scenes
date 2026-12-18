@@ -1,6 +1,6 @@
 # AGENTS — dsh-skill-mcp-manager 开发维护指南
 
-> **本地场景实验分支（2026-12-18）**：本副本已改名 `dsh-mcp-scenes@0.1.0-scene.2`，只做成 MCP 场景实验；下述发布到 GitHub/npm、切换真实 `desktop` profile 的流程**不适用于这次实验，且未执行**。新增的默认策略、会话状态、审批边界见 `README.scenes.md` 与 `docs/DESIGN.scenes.zh.md`；三层隔离行为测试是 `node test/scene-smoke.mjs`、`node test/scene-policy-smoke.mjs`、`node test/scene-pagination-smoke.mjs`（mock 宿主 + 本地 stdio 夹具）。上游 1.3.0 发布基线 16 项已恢复并实测 16/16 通过，记录见 `docs/专题/scene-1.3.0-baseline-validation.md`。`scene.1` 的隔离 rc.4 真机验收见 `D:\ai\mcp-scenes-lab\real-trial\VALIDATION-2026-12-18.md`；`scene.2` 已在隔离 rc.4 追加真实 Playwright 复跑（默认 browse、命令切换、三场景可见数 14/18/25、分页无损还原、越界 cursor 报错、`peek` 不重启 MCP 子进程），记录见 `docs/专题/scene.2-rc.4-real-rerun-2026-12-18.md`，未发布、未切换正式环境，也未重做高风险审批实弹。`mcp_load` 将场景过滤后的定义按 9,000 字符分页，页脚 `cursor` 续读不重载，硬切时保护 UTF-16 代理对。
+> **本地场景实验分支（2026-12-18）**：本副本已改名 `dsh-mcp-scenes@0.1.0-scene.3`，只做成 MCP 场景实验；下述发布到 GitHub/npm、推送远端等流程**不适用于这次实验，且未执行**。新增的默认策略、会话状态、审批边界见 `README.scenes.md` 与 `docs/DESIGN.scenes.zh.md`；四层隔离行为测试是 `node test/scene-smoke.mjs`（19）、`node test/scene-policy-smoke.mjs`（14）、`node test/scene-pagination-smoke.mjs`（7）、`node test/scene-profile-smoke.mjs`（20，mock 宿主 + 本地 stdio 夹具）。上游 1.3.0 发布基线 16 项已恢复并实测 16/16 通过，记录见 `docs/专题/scene-1.3.0-baseline-validation.md`。`scene.1` 隔离 rc.4 验收见 `D:\ai\mcp-scenes-lab\real-trial\VALIDATION-2026-12-18.md`；`scene.2` 隔离 rc.4 真实 Playwright 复跑见 `docs/专题/scene.2-rc.4-real-rerun-2026-12-18.md`。`scene.2` 装入正式 `desktop` 暴露的「Desktop bundle 启动时按默认 `web` reconcile」缺陷由 `scene.3` 修复：`Config.profile` 默认空、显式优先，支持 `--profile`/`--profile=` 与 Electron 的 `<DSH_HOME>/profiles/<name>` 位置参数，回退 `web`。本轮本地 `file:` 正式切换与重启核验见 `docs/专题/scene.3-desktop-switch-2026-12-18.md`；未发布、未推送远端，也未重做高风险审批实弹。`mcp_load` 将场景过滤后的定义按 9,000 字符分页，页脚 `cursor` 续读不重载，硬切时保护 UTF-16 代理对。
 
 面向未来 AI / 人类开发者。改代码前先读这份文件 + `docs/DESIGN.zh.md`（程序架构）+ `docs/HANDOFF.md`（交接）+ `IDEAS.md`（未实现想法）。
 
@@ -122,6 +122,7 @@ node test/stdio-transport-smoke.mjs # stdio 超限优雅拒绝：流状态机（
 node test/scene-smoke.mjs          # 场景冒烟：可见性/审批/会话隔离/eager 刷新（19 checks）
 node test/scene-policy-smoke.mjs   # 自定义策略/旧快照与旧 schema 绕过/注册失败原子清理（14 checks）
 node test/scene-pagination-smoke.mjs # mcp_load 分页、续读不重载、非法 cursor、UTF-16 代理对（7 checks）
+node test/scene-profile-smoke.mjs  # profile 定位：schema 默认自动、flag/位置参数/拒绝/回退、隔离 apply 只动目标 profile（20 checks）
 
 # 装进 desktop profile —— 单源切换约定（2026-11-09 起）：同一时间只装一种形态，日常 npm 托管（商店版），开发时临时切 link:、开发完切回，切换后重启 DSH
 # 日常默认 npm 托管的理由：宿主内核升级后本机行为 = 普通用户行为，插件挂了才需要修补代码

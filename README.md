@@ -123,7 +123,7 @@ The plugin provides three small, fixed tools to manage all on-demand MCPs.
 | Field                           | Default                      | Meaning                                                                                                        |
 | ------------------------------- | ---------------------------- | -------------------------------------------------------------------------------------------------------------- |
 | `dataDir`                     | `~/.dsh/skill-mcp-manager` | Registry/settings directory (`~/` is expanded).                                                              |
-| `profile`                     | `web`                      | Profile whose `cordis.patch.yml` is reconciled.                                                              |
+| `profile`                     | `""` (auto; fallback `web`) | Profile whose `cordis.patch.yml` is reconciled. Non-empty is explicit; empty auto-detects `--profile` / `--profile=` / a DSH Desktop `profiles/<name>` positional path, then falls back to `web`. |
 | `trialTimeoutMs`              | `30000`                    | Trial-connection timeout used by `mcp_register` / `mcp_load`.                                              |
 | `toolCallTimeoutMs`           | `60000`                    | Per `tools/call` timeout.                                                                                    |
 | `catalogDescriptionMaxLength` | `500`                      | Truncation for the server description in the catalog.                                                          |

@@ -1,12 +1,12 @@
 # Example configuration for the local dsh-mcp-scenes experimental fork.
-# This repository has NOT been installed or validated in a real DSH profile.
-# Do not add it alongside the original dsh-skill-mcp-manager.
+# This fork is installed only as a local experimental build; it is not published.
+# Do not enable it alongside the original dsh-skill-mcp-manager.
 - insert:
     - id: mcp-scenes
       name: 'dsh-mcp-scenes'
       config:
         dataDir: ''        # empty = ~/.dsh/skill-mcp-manager (or $DSH_HOME/skill-mcp-manager)
-        profile: desktop   # experiment in an isolated profile first
+        profile: ''        # empty = auto-detect from CLI / Desktop positional path, fallback web; non-empty overrides
         trialTimeoutMs: 30000
         toolCallTimeoutMs: 60000
         catalogDescriptionMaxLength: 500

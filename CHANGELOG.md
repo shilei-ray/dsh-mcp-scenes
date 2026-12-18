@@ -2,6 +2,13 @@
 
 > 本地实验 fork `dsh-mcp-scenes` 的变更记在最上方（均未发布）。下方保留基线 `dsh-skill-mcp-manager@1.3.0` 及更早的上游发布历史，便于追溯。
 
+## 0.1.0-scene.3 — 2026-12-18
+
+- 修复 bundle 安装后被 DSH Desktop 启动时仍按默认 `web` 做 `reconcile` 的 profile 定位缺陷：`Config.profile` 默认改为空（自动检测），显式配置仍优先；`--profile <name>` / `--profile=<name>` 保留 CLI 支持，并识别 DSH Desktop 宿主实际传入的 `<DSH_HOME>/profiles/<name>` 位置参数。位置参数只接受 `profiles` 根目录的直接子目录，嵌套路径、越界路径和普通参数不会被误认；全部无法识别时保持 `web` 回退。由此启动时的 `reconcile`、日志、`prepare-uninstall` 与启动审计哨兵都作用于真实所在 profile。
+- 新增 `test/scene-profile-smoke.mjs`（20 checks）：覆盖 schema 默认值、显式优先、两种 `--profile` 写法、Electron 位置参数、拒绝嵌套/越界/非路径参数、缺省回退，以及用 loader 同形校验后的 config 驱动真实 `apply()`，确认只整理隔离的 `desktop` 补丁并接管其中的原生行、`web` 补丁逐字节不变。
+- 本地验证（Windows，Node `v24.22.3`）：语法检查通过；上游 1.3.0 基线 16/16；场景测试 `scene-smoke` 19 checks、`scene-policy-smoke` 14 checks、`scene-pagination-smoke` 7 checks、`scene-profile-smoke` 20 checks 全部通过。记录见 `D:\ai\mcp-scenes-lab\validation\scene3-2026-12-18\summary.json`。
+- 本轮对正式 `desktop` profile 做本地 `file:` tgz 的 `scene.2 → scene.3` 切换与重启核验；仍然只在本地，未发布 npm/GitHub、未推送远端。本轮未重做真实 LLM 自主选择或高风险工具逐项审批实弹。
+
 ## 0.1.0-scene.2 — 2026-12-18
 
 - 恢复上游 `dsh-skill-mcp-manager@1.3.0` 的发布基线测试、完整变更历史、架构/交接文档和工具目录；在隔离测试中按 fork 默认 `browse` 策略为 7 个导入插件的上游测试补齐测试专用场景前置，不改生产默认策略、不改它们的断言。上游 16 项发布基线实测 16/16 通过。

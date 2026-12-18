@@ -123,7 +123,7 @@ dsh plugin --profile <profile> add dsh-skill-mcp-manager
 | 字段                            | 默认                         | 含义                                                               |
 | ------------------------------- | ---------------------------- | ------------------------------------------------------------------ |
 | `dataDir`                     | `~/.dsh/skill-mcp-manager` | 注册表/设置目录（`~/` 会展开）。                                 |
-| `profile`                     | `web`                      | 要 reconcile 的 profile。                                          |
+| `profile`                     | `""`（自动；回退 `web`）    | 要 reconcile 的 profile。非空为显式配置；空值自动识别 `--profile` / `--profile=` / DSH Desktop 的 `profiles/<name>` 位置参数，识别不到回退 `web`。 |
 | `trialTimeoutMs`              | `30000`                    | `mcp_register` / `mcp_load` 的试连超时。                       |
 | `toolCallTimeoutMs`           | `60000`                    | 单次 `tools/call` 超时。                                         |
 | `catalogDescriptionMaxLength` | `500`                      | 目录里服务器描述的截断长度。                                       |

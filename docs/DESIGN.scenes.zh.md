@@ -5,6 +5,7 @@
 ## 数据与策略
 
 - 启动时 `apply` 读取 `<dataDir>/scenes.json`，经 `normalizeSceneSetup` 规整为 `{ defaultScene, scenes: { [name]: { label, description, allow, confirm } } }`。缺文件用 `DEFAULT_SCENE_SETUP`；JSON 或结构无效时记录警告并回退默认策略。
+- profile 定位：`Config.profile` 默认空字符串，**不是**直接写死 `web`。`resolveProfile` 优先采用显式非空配置；否则依次扫描 `--profile <name>` / `--profile=<name>`，再识别 DSH Desktop 宿主实际传入的 `<DSH_HOME>/profiles/<name>` 位置参数（只接受 `profiles` 根目录的直接子目录，拒绝嵌套、越界和普通参数），最终回退 `web`。因此 bundle 挂载时即使 DSH loader 已物化 schema 默认值，`apply()` 仍按宿主真实传入的 profile（`reconcile`、状态、`prepare-uninstall`、审计哨兵）工作；显式配置仍可覆盖。
 - 每条策略是一个或多个 `服务器/原始工具名` 模式。`server/*` 匹配该服务器全部工具；`*` 和 `*/*` 匹配全部；其余按完整字符串相等。工具必须命中 `allow` 才可能可见；`confirm` 单独存在不会授予可见性。
 - 原生 `entry.disabledTools` 仍是第一层黑名单：先过滤禁用，再按场景过滤。
 - `liveSessions` 里每个 agent 对应一个运行会话。新会话 `scene = sceneSetup.defaultScene`；运行中切场景改该会话的 `scene`，不写注册表、不写其他会话、不跨 DSH 重启持久化。
@@ -23,15 +24,16 @@
 - 这是执行准入和工具可见性控制，不是历史擦除、浏览器沙箱、数据防泄漏或对恶意插件的隔离。模型已经看过的工具说明仍在对话历史里。
 - `browse` 的点击、输入等会产生真实外部副作用，不等于只读。`advanced` 默认允许 `*`，所以其他 MCP 服务器也可在那里出现；默认只对六个 Playwright 高风险名称逐次确认。
 - `on-demand` 已加载的连接不因场景切换断开；服务器仍可能已运行。工具发现快照属于会话连接，不是每个场景各起一个进程。
-- 默认名单绑定 `playwright` 的现有 25 个工具名；真实上游若改名/增删工具，需重看 `scenes.json`。行为测试用本地夹具；真实 DSH rc.4 + 真 Playwright 已做隔离验收，见 `D:\ai\mcp-scenes-lab\real-trial\VALIDATION-2026-12-18.md`，未做真实 LLM 自主决策测试，也未切换正式环境。
+- 默认名单绑定 `playwright` 的现有 25 个工具名；真实上游若改名/增删工具，需重看 `scenes.json`。行为测试用本地夹具；真实 DSH rc.4 + 真 Playwright 已做隔离验收，见 `D:\ai\mcp-scenes-lab\real-trial\VALIDATION-2026-12-18.md`。`scene.2` 装入正式 `desktop` 暴露出的 profile 定位缺陷由 `scene.3` 修复，正式切换与重启核验记录见 [`专题/scene.3-desktop-switch-2026-12-18.md`](专题/scene.3-desktop-switch-2026-12-18.md)。未做真实 LLM 自主决策测试；高风险审批本轮未重做。
 - 无场景图形管理 UI；控制入口只有 `/mcp-scene` 命令与启动时读取的 `scenes.json`。自定义场景名会出现在状态提示、错误和命令描述中；策略文件和可用工具集变化仍需重载/重启。
 
 ## 隔离测试桩
 
-三层隔离测试：
+四层隔离测试：
 
 - `test/scene-smoke.mjs`：在导入模块前设置临时 `DSH_HOME`，用 mock ctx 加载真实插件代码；通过真实 MCP SDK stdio 客户端连接 `test/fake-playwright.mjs`。审批桩记录所有请求，因此可断言“拒绝发生在审批/服务器调用前”以及“每次允许需单独确认”。两个 agent 各自的工具表是分开的内存 Map，用来验证会话隔离与 eager 注册刷新。
 - `test/scene-policy-smoke.mjs`：直接调用 `normalizeSceneSetup` 校验策略规整，并通过 mock 宿主验证自定义场景的运行期行为：旧快照/旧 schema 不能绕过新场景、桥和 eager 调用前各自检查与确认、`allowed-once` 之外的结果拒绝、`ensureEager` 中途失败清理。
 - `test/scene-pagination-smoke.mjs`：复用 mock 宿主和可配置的 `test/helpers/scene-fixture.mjs` 工具声明，验证大目录多页拼接无损、续读不触发重连/重载、非法和越界 cursor、换行优先与超长单行硬切、代理对不被切开、页脚和 9,000 字符上限。
+- `test/scene-profile-smoke.mjs`：替换 `DSH_HOME`/`process.argv` 模拟 DSH Desktop 调用形状，校验 schema 默认值、显式优先、两种 `--profile` 写法、位置参数识别与越界/嵌套拒绝、回退 `web`；并以 loader 同形校验后的 Config 驱动真实 `apply()`，断言只整理隔离的 `desktop` 补丁（接管 `mcp-desktop-native`）且 `web` 补丁逐字节不变。
 
-三层共用 `test/helpers/scene-harness.mjs`；它们不能替代真实 DSH 宿主或 Playwright 集成测试，也不能替代真实 LLM 的自主选择验证。
+前三个场景测试共用 `test/helpers/scene-harness.mjs`；它们不能替代真实 DSH 宿主或 Playwright 集成测试，也不能替代真实 LLM 的自主选择验证。
