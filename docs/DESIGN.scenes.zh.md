@@ -28,7 +28,7 @@
 - 这是执行准入和工具可见性控制，不是历史擦除、浏览器沙箱、数据防泄漏或对恶意插件的隔离。模型已经看过的工具说明仍在对话历史里。
 - `browse` 的点击、输入等会产生真实外部副作用，不等于只读。`advanced` 默认只开放已知的 Playwright 工具，不包含其他 MCP 服务器；默认只对六个 Playwright 高风险名称逐次确认。自定义场景显式使用 `*` 或 `*/*` 时，用户要自行承担扩大可见面的后果。
 - `on-demand` 已加载的连接不因场景切换断开；服务器仍可能已运行。工具发现快照属于会话连接，不是每个场景各起一个进程。
-- 默认名单绑定 `playwright` 的现有 25 个工具名；真实上游若改名/增删工具，封闭白名单不会自动接纳新名字，需要维护者更新默认策略并重跑夹具；自定义 `scenes.json` 也应重看。行为测试用本地夹具；真实 DSH `0.3.0-rc.4` + 真 Playwright 的隔离验收见 [`scene.2` 真机复跑记录](https://github.com/shilei-ray/dsh-mcp-scenes/blob/main/docs/专题/scene.2-rc.4-real-rerun-2026-12-18.md) 与 [`scene.3` 切换记录](https://github.com/shilei-ray/dsh-mcp-scenes/blob/main/docs/专题/scene.3-desktop-switch-2026-12-18.md)。`scene.2` 装入正式 `desktop` 暴露出的 profile 定位缺陷由 `scene.3` 修复。`scene.4` 已在隔离环境用真实 Moonshot `kimi-k3` 完成默认 `browse` 的一次自主工具选择（`mcp_load` → 导航 → 快照），见 [`scene.4` 真实 LLM 自主选择验收](专题/scene.4-real-llm-autonomy-2026-12-19.md)；六个高风险工具另在隔离真实宿主用本地脚本队列模型 + 真实审批 UI 完成一次新进程正向验收（六次「允许一次」后六项页面结果全成功），见 [`scene.4` 六高风险工具隔离实弹验收](专题/scene.4-high-risk-isolated-acceptance-2026-12-19.md)。脚本模型验收不等同于真实 LLM 自主使用或拒绝/长期放行对抗；真实模型在 `debug`/`advanced` 的自主选择、高权拒绝路径与多模型稳定性仍未在真实宿主重做。
+- 默认名单绑定 `playwright` 的现有 25 个工具名；真实上游若改名/增删工具，封闭白名单不会自动接纳新名字，需要维护者更新默认策略并重跑夹具；自定义 `scenes.json` 也应重看。行为测试用本地夹具；真实 DSH `0.3.0-rc.4` + 真 Playwright 的隔离验收见 [`scene.2` 真机复跑记录](https://github.com/shilei-ray/dsh-mcp-scenes/blob/main/docs/专题/scene.2-rc.4-real-rerun-2026-12-18.md) 与 [`scene.3` 切换记录](https://github.com/shilei-ray/dsh-mcp-scenes/blob/main/docs/专题/scene.3-desktop-switch-2026-12-18.md)。`scene.2` 装入正式 `desktop` 暴露出的 profile 定位缺陷由 `scene.3` 修复。`scene.4` 已在隔离环境用真实 Moonshot `kimi-k3` 完成默认 `browse` 的一次自主工具选择（`mcp_load` → 导航 → 快照），见 [`scene.4` 真实 LLM 自主选择验收](专题/scene.4-real-llm-autonomy-2026-12-19.md)；六个高风险工具另在隔离真实宿主用本地脚本队列模型 + 真实审批 UI 完成一次新进程正向验收（六次「允许一次」后六项页面结果全成功），见 [`scene.4` 六高风险工具隔离实弹验收](专题/scene.4-high-risk-isolated-acceptance-2026-12-19.md)。脚本模型验收不等同于真实 LLM 自主使用或拒绝/长期放行对抗；真实模型在 `debug`/`advanced` 的自主选择、高权拒绝路径与多模型稳定性仍未在真实宿主重做。`scene.6` 仅修复客户端模块身份并在隔离 DSH `0.4.0-rc.1` 验证加载与能力库设置页，见 [`scene.6` 隔离验证](专题/scene.6-dsh-0.4-rc.1-isolated-validation-2026-12-27.md)，不改变上述场景边界。
 - 无场景图形管理 UI；控制入口只有 `/mcp-scene` 命令与启动时读取的 `scenes.json`。自定义场景名会出现在状态提示、错误和命令描述中；策略文件和可用工具集变化仍需重载/重启。
 
 ## 隔离测试桩
@@ -39,12 +39,13 @@
 - `test/scene-policy-smoke.mjs`：直接调用 `normalizeSceneSetup` 校验策略规整（含严格数组/元素类型、拒绝嵌套数组与非法值并进入 `locked`），并通过 mock 宿主验证自定义场景的运行期行为：旧快照/旧 schema 不能绕过新场景、桥和 eager 调用前各自检查与确认、`allowed-once` 之外的结果拒绝、`ensureEager` 中途失败清理；同时覆盖封闭白名单与未知工具隐藏、原型名注入无效、browse/advanced 默认拒绝模型 `mcp_register` 且无审批/注册表变化、显式 opt-in 才放开、无许可服务器 `mcp_load` 在建连前被拒且不留标记、损坏策略文件进入 `locked` 且不能切换/加载/调用/注册、异步审批期间场景降级会取消已确认调用、模型注册在审批等待与试连等待期间降级均不保存、`mcp_load` 在连接等待期间降级会关闭连接并保持注册表与快照不变、自定义 `basic`/`full` 冲突时优先同名场景、恢复旧 eager 注册再次失败时错误如实报告且 `agent/pre-step` 可重试。审批桩的 `approvalMode` 可设为返回 Promise 的函数，用于模拟审批弹窗等待期间用户切场景；`test/fake-playwright.mjs` 支持可选 `FAKE_PLAYWRIGHT_START_DELAY_MS` 延迟初始化握手，用于构造加载竞态。
 - `test/scene-pagination-smoke.mjs`：复用 mock 宿主和可配置的 `test/helpers/scene-fixture.mjs` 工具声明，验证大目录多页拼接无损、续读不触发重连/重载、非法和越界 cursor、换行优先与超长单行硬切、代理对不被切开、页脚和 9,000 字符上限。
 - `test/scene-profile-smoke.mjs`：替换 `DSH_HOME`/`process.argv` 模拟 DSH Desktop 调用形状，校验 schema 默认值、显式优先、两种 `--profile` 写法、位置参数识别与越界/嵌套拒绝、回退 `web`；并以 loader 同形校验后的 Config 驱动真实 `apply()`，断言只整理隔离的 `desktop` 补丁（接管 `mcp-desktop-native`）且 `web` 补丁逐字节不变。
+- `test/client-identity-smoke.mjs`：不启动宿主，以桩捕获 `window.__ModuleLoader__.load` 注册，再用桩 `require("react")` 调用插件工厂；断言模块注册 id 与 Cordis `name` 都等于 `package.json` 的包名，且 `inject` 为 `["slots"]`、`apply` 为函数，防止客户端因沿用旧包名在 DSH 0.4 被重复挂载。
 
 前三个场景测试共用 `test/helpers/scene-harness.mjs`；它们不能替代真实 DSH 宿主或 Playwright 集成测试，也不能替代真实 LLM 的自主选择验证。
 
 ## 工程化与发布边界
 
-- `scripts/verify.mjs` 是本地与 CI 共用的显式测试入口：`syntax` 动态检查 JS/MJS 语法，`baseline` 固定上游 16 个测试文件，`scenes` 固定四个场景回归，默认一次跑完并返回非零退出码。
+- `scripts/verify.mjs` 是本地与 CI 共用的显式测试入口：`syntax` 动态检查 JS/MJS 语法，`baseline` 固定上游 16 个测试文件，`scenes` 固定四个场景回归，`compat` 运行客户端身份回归，默认全部跑完并返回非零退出码。
 - `scripts/check-package.mjs` 校验 `package.json` 元数据、`files` 白名单与 `exports` 对应文件存在；所有 `lib/*.js` 与 `client/client.js` 必须在发布白名单内，测试、工具脚本、CI 与 `node_modules` 不得混入。
 - `pnpm-lock.yaml` 纳入版本控制，CI 以 `--frozen-lockfile` 安装，并运行 Ubuntu / Windows × Node 22 / 24 矩阵。`test/e2e-playwright.mjs` 需要真实运行时，不纳入默认 CI 清单。
-- 发布只由版本 tag 触发：`publish.yml` 先校验 `v<tag>` 与 `package.json` 版本一致，再运行完整 `pnpm test`；npm 上该版本已存在时跳过，不重发；新版本走 `next` 预发布与 provenance。本地仓库版本 `0.1.0-scene.5` 是未发布候选，发布仍需维护者显式授权与推送 tag。
+- 发布只由版本 tag 触发：`publish.yml` 先校验 `v<tag>` 与 `package.json` 版本一致，再运行完整 `pnpm test`；npm 上该版本已存在时跳过，不重发；新版本走 `next` 预发布与 provenance。本地仓库版本 `0.1.0-scene.6` 是本地候选，未发布/未推送；发布仍需维护者显式授权与推送 tag。

@@ -2,6 +2,19 @@
 
 > 公开 fork `dsh-mcp-scenes` 的变更记在最上方，按预发布版本记录。下方保留基线 `dsh-skill-mcp-manager@1.3.0` 及更早的上游发布历史，便于追溯。
 
+## 0.1.0-scene.6 — 2026-12-27（本地候选，未发布/未推送）
+
+### Fixed
+
+- **DSH `0.4.0-rc.1` 客户端模块身份一致**：`client/client.js` 的模块注册 id 与 Cordis 插件 `name` 统一为包名 `dsh-mcp-scenes`，修复仍用旧上游包名 `dsh-skill-mcp-manager` 注册导致 DSH 0.4 客户端模块重复注册、设置页「能力库」入口不出现的问题。既有注入 source kind、Web Storage 键与主题 CSS tag 保留兼容。
+
+### Tests
+
+- 新增 `test/client-identity-smoke.mjs`：静态捕获 `window.__ModuleLoader__.load` 注册，断言注册 id、Cordis `name` 与 `package.json` 包名一致，并检查 `inject` 与 `apply`；修改前回归可复现失败，修改后通过。
+- `scripts/verify.mjs` 增加 `compat` 套件，`package.json` 增加 `test:compat`，默认 `pnpm test` 纳入客户端身份回归。
+- 本地验证（Windows，Node `v24.22.3`）：`node scripts/verify.mjs && node scripts/check-package.mjs` 输出 `VERIFY_OK 57/57 checks passed`、`PACKAGE_CHECK_OK 21 files whitelisted (package.json)`。
+- 在全新独立 `DSH_HOME` 的 `web` profile 中安装本地 tgz 并使用真实 DSH `0.4.0-rc.1` 验证：插件详情显示 `dsh-mcp-scenes v0.1.0-scene.6` 且组件「运行中」，设置页「能力库」入口与面板恢复，只读 HTTP 路由均返回 200。记录见 [`scene.6` 与 DSH 0.4.0-rc.1 隔离验证](docs/专题/scene.6-dsh-0.4-rc.1-isolated-validation-2026-12-27.md)。未修改正式 profile，未发布。
+
 ## 0.1.0-scene.5 — 2026-12-19（未发布候选）
 
 ### Security

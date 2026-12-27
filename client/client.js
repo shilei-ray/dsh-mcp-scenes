@@ -1,4 +1,8 @@
-window.__ModuleLoader__.load({ id: "dsh-skill-mcp-manager", factory: (require) => {
+// DSH 0.4 boots client modules by their package-name key from the manifest.
+// Keep this id (and the plugin name below) in sync with package.json; the
+// legacy source/storage/CSS identifiers further down are persistence keys and
+// intentionally stay stable for existing users.
+window.__ModuleLoader__.load({ id: "dsh-mcp-scenes", factory: (require) => {
 
   // Pure-JS client bundle (no JSX/TS). Registers one "能力库 (Capability)"
   // settings section with 技能/MCP tabs. Talks to the host over same-origin
@@ -8,7 +12,7 @@ window.__ModuleLoader__.load({ id: "dsh-skill-mcp-manager", factory: (require) =
   const h = React.createElement;
   const { useState, useEffect, useCallback } = React;
 
-  const name = "dsh-skill-mcp-manager";
+  const name = "dsh-mcp-scenes";
   const inject = ["slots"];
 
   // ── fetch ────────────────────────────────────────────────────────────────

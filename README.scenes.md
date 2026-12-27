@@ -1,6 +1,6 @@
 # dsh-mcp-scenes：场景策略、管理边界与验证记录
 
-本文是 [README.md](README.md) 的深入说明：场景如何判定、哪些地方会拦截、如何自定义，以及哪些结论经过验证、哪些还没有。项目当前仓库版本为 `0.1.0-scene.5`（预发布 `next` 轨道候选，未发布）；已发布历史版本见 npm。
+本文是 [README.md](README.md) 的深入说明：场景如何判定、哪些地方会拦截、如何自定义，以及哪些结论经过验证、哪些还没有。项目当前仓库版本为 `0.1.0-scene.6`（本地候选，未发布/未推送；预发布目标为 `next` 轨道）；已发布历史版本见 npm。
 
 ## 设计目标
 
@@ -111,6 +111,7 @@ pnpm test
   - `test/scene-policy-smoke.mjs`（25）：自定义策略严格类型校验与旧快照/旧 schema 绕过、确认边界、eager 注册失败回滚及回滚再次失败时如实报错并可重试；封闭白名单与未知工具隐藏；原型名注入不生效；browse/advanced 默认拒模型注册且无审批/注册表副作用；显式 opt-in 才允许；无权限服务器 `mcp_load` 拒绝且不生成运行时标记；无效策略文件安全锁定；审批弹窗等待期间切场景降级会取消已确认调用；模型 `mcp_register` 在审批等待、试连期间降级时不保存；`mcp_load` 在连接等待期间降级时取消并关闭连接、不写状态；自定义 `basic`/`full` 优先于内置别名。
   - `test/scene-pagination-smoke.mjs`（7）：多页拼接、续读不重载、非法/越界 cursor、换行优先、超长行硬切、非 BMP 字符代理对、声明总长上限。
   - `test/scene-profile-smoke.mjs`（20）：schema 默认值、`--profile` 两种写法、Electron 位置参数、非法参数拒绝、显式优先、回退 `web`；隔离真实 `apply()` 只整理目标 profile 且 `web` 补丁逐字节不变。
+- **客户端身份回归**：`test/client-identity-smoke.mjs`（1）校验客户端 bundle 的模块注册 id 与 Cordis `name` 与 `package.json` 包名一致，避免 DSH 0.4 将同一插件按两个包身份挂载；由 `pnpm test:compat` 单独运行，并纳入默认 `pnpm test`。
 - **包检查**：`node scripts/check-package.mjs` 校验 `package.json` 的元数据、`files` 白名单覆盖全部运行时模块、不夹带 test/tools/scripts/.github/node_modules、exports 目标存在且受发布白名单覆盖、patch/LICENSE/README.scenes/SECURITY 在包内。
 - **CI**：`.github/workflows/ci.yml` 在 ubuntu-latest / windows-latest × Node 22 / 24 上执行 `pnpm test`。`.github/workflows/publish.yml` 只在 `v*` tag 触发，先核对 tag 与 `package.json` 版本一致，再运行同一套 `pnpm test`，已发布版本跳过，新版本以 `--provenance --access public --tag next` 发布。
 
@@ -128,7 +129,8 @@ pnpm test:e2e
 
 ### 已在开发者 Windows 环境完成的验证
 
-- 当前仓库基线：语法检查、上游 16 个测试文件、场景四组 71 checks、包检查（以 `pnpm test` 运行结果为准，详见 CHANGELOG）。
+- 当前仓库基线：语法检查、上游 16 个测试文件、场景四组 71 checks、客户端身份 1 check、包检查（以 `pnpm test` 运行结果为准，详见 CHANGELOG）。
+- [`scene.6` 与 DSH `0.4.0-rc.1` 隔离验证](docs/专题/scene.6-dsh-0.4-rc.1-isolated-validation-2026-12-27.md)：独立 `DSH_HOME`/`web` profile、本地 tgz 安装、真实 DSH `0.4.0-rc.1`；插件详情显示 `v0.1.0-scene.6` 且组件「运行中」，设置页「能力库」入口与面板恢复，只读接口返回 HTTP 200。未改正式 profile、未发布。
 - 历史真机记录（公开副本链接；原始日志与截图在开发者本地，不随 npm 包分发）：
   - [`scene.1` 隔离 rc.4 验收](https://github.com/shilei-ray/dsh-mcp-scenes/blob/main/docs/专题/scene.2-rc.4-real-rerun-2026-12-18.md)：隔离 DSH `0.3.0-rc.4` + 真实 Playwright + 本地脚本模型，覆盖加载、审批 UI、navigate/debug/evaluate、重试拒绝、会话隔离、重启与分页。
   - [`scene.2` 真机复跑记录](https://github.com/shilei-ray/dsh-mcp-scenes/blob/main/docs/专题/scene.2-rc.4-real-rerun-2026-12-18.md)：browse/debug/advanced 14/18/25 个工具；peek 不重启真实 Playwright 进程；109 项分页断言。
@@ -142,10 +144,10 @@ pnpm test:e2e
 
 - **真实 LLM 自主选择工具**：隔离 `scene.4` 已用真实 `kimi-k3` 完成一次默认 `browse` 正向往返；历史 `scene.1`/`scene.2` 真机复跑仍用的是本地脚本队列模型。尚未覆盖多模型稳定性、`debug`/`advanced` 自主切换或拒绝对抗。
 - **六个高风险工具逐个实弹验收**：已在隔离真实宿主中完成一次新进程正向验收，六个工具逐个弹出真实审批卡片并分别点击「允许一次」后执行成功；驱动方是本地脚本队列模型，不是真实 LLM，且未逐个实弹拒绝/长期放行。详见[六高风险隔离实弹验收](docs/专题/scene.4-high-risk-isolated-acceptance-2026-12-19.md)；真实 LLM 自主验收仍只走 `browse`，未触发高风险审批。
-- **完整管理 UI**：本轮未做浏览器真机验收。
+- **完整管理 UI**：`scene.6` 仅在隔离 DSH `0.4.0-rc.1` 验证了能力库入口与只读页面渲染；能力库的写入操作、真实 MCP 连接/审批以及正式 profile 的完整管理 UI 仍未在本轮覆盖。
 - **正式 profile 与管理 UI 的升级 / 卸载 / 回滚**：隔离演练只覆盖手工 `pnpm` + bundle 登记、本地 tgz 与命令接口；未覆盖正式 profile、npm registry 安装、DSH 插件管理器图形按钮、备份文件恢复。
 - **跨平台实测**：当前本地验证在 Windows；CI 工作流已声明 Ubuntu / Windows 与 Node 22 / 24 矩阵，但首次远端运行结果以 GitHub Actions 为准。
-- **npm 发布状态**：`0.1.0-scene.5` 为未发布候选；不要重复发布已存在版本，也不要把本地验证当作已发布证据。
+- **npm 发布状态**：`0.1.0-scene.6` 为本地候选，未发布/未推送；不要重复发布已存在版本，也不要把本地验证当作已发布证据。
 
 ## 历史与致谢
 

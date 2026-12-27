@@ -6,9 +6,9 @@
 
 ## 当前状态
 
-- 仓库版本：`0.1.0-scene.5`（未发布；是否已有 npm 版本以 registry 为准，**不重发已存在版本**）。基于 `dsh-skill-mcp-manager@1.3.0` 演进，保留其 Skill / MCP 能力库，并叠加场景权限层。
+- 仓库版本：`0.1.0-scene.6`（本地候选，未发布/未推送；是否已有 npm 版本以 registry 为准，**不重发已存在版本**）。基于 `dsh-skill-mcp-manager@1.3.0` 演进，保留其 Skill / MCP 能力库，并叠加场景权限层。
 - 工程基线：显式测试清单、跨平台验证入口、npm 发布白名单检查、锁文件、GitHub Actions（Ubuntu / Windows × Node 22 / 24）、安全策略与贡献指南已经补齐。
-- 验证边界：默认测试为隔离夹具与 mock 宿主；官方 rc.4 真机复跑使用本地脚本模型，**不等同于真实 LLM 自主选择工具，也不等于六个高风险工具逐项实弹验收**。完整管理页仍待真机验收；安装、卸载、回滚与升级已在独立 `drill` profile 用本地夹具、脚本模型演练，未改正式 profile。详见[场景与验证边界](README.scenes.md)与[隔离生命周期演练](docs/专题/scene.4-lifecycle-isolated-drill-2026-12-19.md)。
+- 验证边界：默认测试为隔离夹具与 mock 宿主；官方 rc.4 真机复跑使用本地脚本模型，**不等同于真实 LLM 自主选择工具，也不等于六个高风险工具逐项实弹验收**。`scene.6` 已在独立 `DSH_HOME` 的 `web` profile 对 DSH `0.4.0-rc.1` 完成插件加载、能力库设置页与只读接口验证，未改正式 profile。安装、卸载、回滚与升级已在独立 `drill` profile 用本地夹具、脚本模型演练。详见[场景与验证边界](README.scenes.md)与[隔离生命周期演练](docs/专题/scene.4-lifecycle-isolated-drill-2026-12-19.md)。
 - 安全定位：场景是**模型工具面的最小权限边界**，不是操作系统沙箱，也不是生产级安全认证。`browse` 的点击与输入同样可以改变外部状态。
 
 ## 为什么需要它
@@ -131,6 +131,7 @@ pnpm test
 - `pnpm test:syntax`：检查 `lib/`、`client/client.js`、`test/`、`scripts/` 全部 JS/MJS 文件语法。
 - `pnpm test:baseline`：上游 1.3.0 发布基线 16 个测试文件。
 - `pnpm test:scenes`：场景四组回归，共 71 checks（19 + 25 + 7 + 20）。
+- `pnpm test:compat`：客户端身份回归，1 check，校验 `client/client.js` 的注册 id 与 Cordis 名称同 `package.json` 包名一致。
 - `pnpm test:package`：静态校验包元数据、发布白名单覆盖全部运行时模块且不夹带测试/工具/CI。
 - `pnpm test:e2e`：需要真实 DSH 运行时与浏览器，不纳入默认 CI 基线，必须单独报告环境与结果。
 

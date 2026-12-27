@@ -18,7 +18,8 @@ pnpm test
 1. `pnpm test:syntax`：检查 `lib/`、`client/client.js`、`test/`、`scripts/` 的语法；
 2. `pnpm test:baseline`：上游 1.3.0 的 16 项回归；
 3. `pnpm test:scenes`：场景可见性/审批、策略绕过、分页、profile 隔离四组回归；
-4. `pnpm test:package`：校验 npm 发布白名单覆盖全部运行时模块且不含开发资料。
+4. `pnpm test:compat`：客户端 bundle 注册 id 与 Cordis 名称同包名一致性回归；
+5. `pnpm test:package`：校验 npm 发布白名单覆盖全部运行时模块且不含开发资料。
 
 需要真实运行时的测试与默认验证分开运行：
 

@@ -1,6 +1,6 @@
 #!/usr/bin/env node
 // Explicit, cross-platform verification entry point shared by local runs and CI.
-// Usage: node scripts/verify.mjs [--suite all|syntax|baseline|scenes]
+// Usage: node scripts/verify.mjs [--suite all|syntax|baseline|scenes|compat]
 import { spawnSync } from "node:child_process";
 import { readdirSync } from "node:fs";
 import { dirname, extname, join, relative } from "node:path";
@@ -34,6 +34,10 @@ const SCENES = [
   "test/scene-profile-smoke.mjs",
 ];
 
+const COMPAT = [
+  "test/client-identity-smoke.mjs",
+];
+
 function walk(dir, extensions) {
   const found = [];
   for (const entry of readdirSync(dir, { withFileTypes: true })) {
@@ -51,14 +55,14 @@ const SYNTAX = [
   ...walk(join(root, "scripts"), new Set([".mjs"])),
 ].sort();
 
-const SUITES = { baseline: BASELINE, scenes: SCENES };
+const SUITES = { baseline: BASELINE, scenes: SCENES, compat: COMPAT };
 
 function parseSuite(argv) {
   if (argv.length === 0) return "all";
   if (argv.length === 1 && argv[0].startsWith("--suite=")) return argv[0].slice("--suite=".length);
   if (argv.length === 2 && argv[0] === "--suite") return argv[1];
-  if (argv.length === 1 && ["all", "syntax", "baseline", "scenes"].includes(argv[0])) return argv[0];
-  throw new Error("Usage: node scripts/verify.mjs [--suite all|syntax|baseline|scenes]");
+  if (argv.length === 1 && ["all", "syntax", "baseline", "scenes", "compat"].includes(argv[0])) return argv[0];
+  throw new Error("Usage: node scripts/verify.mjs [--suite all|syntax|baseline|scenes|compat]");
 }
 
 function run(label, args) {
@@ -80,8 +84,8 @@ try {
   console.error(error.message);
   process.exit(2);
 }
-if (!["all", "syntax", "baseline", "scenes"].includes(suite)) {
-  console.error(`Unknown suite "${suite}". Use all, syntax, baseline, or scenes.`);
+if (!["all", "syntax", "baseline", "scenes", "compat"].includes(suite)) {
+  console.error(`Unknown suite "${suite}". Use all, syntax, baseline, scenes, or compat.`);
   process.exit(2);
 }
 
@@ -90,7 +94,7 @@ if (suite === "all" || suite === "syntax") {
   console.log("== syntax ==");
   for (const file of SYNTAX) results.push(run(`syntax ${file}`, ["--check", file]));
 }
-for (const name of ["baseline", "scenes"]) {
+for (const name of ["baseline", "scenes", "compat"]) {
   if (suite !== "all" && suite !== name) continue;
   console.log(`== ${name} ==`);
   for (const file of SUITES[name]) results.push(run(`${name} ${file}`, [file]));
